@@ -14327,7 +14327,7 @@
           const c0 = b.getChannelData(0), bSr = b.sampleRate;
           for (let i = 0; i < totF; i++) {
             const lt = (ws + i / sr) - c.start;
-            if (lt >= 0) { const sIdx = Math.floor(lt * spd * bSr); if (sIdx >= 0 && sIdx < c0.length) mono[i] += c0[sIdx]; }
+            if (lt >= 0) { const sIdx = Math.floor(lt * spd * bSr); if (sIdx >= 0 && sIdx < c0.length) mono[i] += c0[sIdx] * 1.15; }
           }
         } catch {}
       }
@@ -19697,29 +19697,33 @@
   const dryOut = ctx.createGain();
   srcNode.connect(dryOut); dryOut.connect(ctx.destination);
 
-  const update = (enabled, mode, cutPct, bgPct, baseVol) => {
+  const update = (enabled, mode, cutPct, bgPct, baseVol, speakingNow = false) => {
     const c = Math.max(0, Math.min(1, cutPct / 100));
     const bg = Math.max(0, Math.min(1.5, bgPct / 100));
+    const duck = speakingNow ? 0.025 : 1.0;
+    const nw = ctx.currentTime;
+    const sm = (p, v) => { try { p.setTargetAtTime(v, nw, 0.035); } catch { p.value = v; } };
     if (!enabled) {
-      dryOut.gain.value = baseVol; vrOut.gain.value = 0;
+      sm(dryOut.gain, baseVol * duck);
+      sm(vrOut.gain, 0);
       return;
     }
-    dryOut.gain.value = 0;
-    vrOut.gain.value = baseVol * bg;
+    sm(dryOut.gain, 0);
+    sm(vrOut.gain, speakingNow ? Math.min(baseVol * bg, baseVol * 0.025) : (baseVol * bg));
     if (mode === 'notch') {
       lGain.gain.value = 0; rInv.gain.value = 0; bassGain.gain.value = 0.45; airGain.gain.value = 0.35;
-      notch.gain.value = -24 * c; monoGuard.gain.value = Math.max(0, 0.75 * (1 - c * 0.85));
+      notch.gain.value = -24 * c; monoGuard.gain.value = speakingNow ? 0.04 : Math.max(0.15, 0.75 * (1 - c * 0.85));
     } else if (mode === 'stereo') {
-      lGain.gain.value = 0.65; rInv.gain.value = -0.65 * Math.max(0.85, c);
-      sideNotch.gain.value = -8 * c;
-      bassGain.gain.value = 0.45; airGain.gain.value = 0.35;
-      monoGuard.gain.value = Math.max(0, (1 - c) * 0.6);
+      lGain.gain.value = 0.36; rInv.gain.value = -0.34 * Math.max(0.5, c);
+      sideNotch.gain.value = -6 * c;
+      bassGain.gain.value = 0.50; airGain.gain.value = 0.35;
+      monoGuard.gain.value = speakingNow ? 0.04 : Math.max(0.18, (1 - c) * 0.55);
     } else {
-      lGain.gain.value = 0.65; rInv.gain.value = -0.65;
-      sideNotch.gain.value = -10 * c;
-      bassGain.gain.value = 0.55; airGain.gain.value = 0.40;
-      notch.gain.value = -22 * c;
-      monoGuard.gain.value = Math.max(0, 0.15 * (1 - c));
+      lGain.gain.value = 0.36; rInv.gain.value = -0.34;
+      sideNotch.gain.value = -8 * c;
+      bassGain.gain.value = 0.52; airGain.gain.value = 0.38;
+      notch.gain.value = -20 * c;
+      monoGuard.gain.value = speakingNow ? 0.03 : Math.max(0.12, 0.35 * (1 - c));
     }
   };
   return { update, vrOut, dryOut };
@@ -19739,7 +19743,8 @@ let mainVrGraph = null;
         try { vidAudioSource.disconnect(); } catch {}
         mainVrGraph = createVrGraph(sharedAudioCtx, vidAudioSource);
       }
-      mainVrGraph.update(vrCfg.enabled, vrCfg.mode, vrCfg.vocalCutPct, vrCfg.bgGainPct, baseVol);
+      mainVrGraph.update(vrCfg.enabled, vrCfg.mode, vrCfg.vocalCutPct, vrCfg.bgGainPct, baseVol, Boolean(window.__ctsMainSp57));
+    window.__ctsApplyMainVr57 = applyMainPlayerVrGraph;
     } catch {}
   }
 
@@ -19791,21 +19796,21 @@ let mainVrGraph = null;
 
       let val;
       if (cfg.mode === 'notch' || !isStereo) {
-      val = lpState * 0.65 + (mid - lp2State * (0.98 * c)) * (1 - 0.88 * c);
-    } else if (cfg.mode === 'stereo') {
-      const side = (L - R) * 0.65;
-      val = side * (0.75 + 0.25 * c) + lpState * (0.55 * c) + (mid - lp2State * (0.98 * c)) * (1 - c);
-    } else {
-      const side = (L - R) * 0.65;
-      const notchedMid = mid - lp2State * (0.98 * c);
-      val = side * (0.80 + 0.20 * c) + lpState * (0.60 * c) + notchedMid * (cfg.mode === 'max' ? 0.05 * (1 - c) : 0.15 * (1 - c));
-    }
-    if (speechMask) {
-      const targetD = speechMask[i] ? Math.max(0.08, 1 - 0.88 * c) : 1.0;
-      duck += (targetD - duck) * 0.004;
-      val = lpState * 0.48 + (val - lpState * 0.48) * duck;
-    }
-    out[i] = Math.max(-0.98, Math.min(0.98, val * bg));
+        val = lpState * 0.55 + (mid - lp2State * (0.98 * c)) * (1 - 0.85 * c);
+      } else if (cfg.mode === 'stereo') {
+        const side = (L - R) * 0.34;
+        val = side * (0.45 + 0.25 * c) + lpState * (0.45 * c) + (mid - lp2State * (0.98 * c)) * Math.max(0.15, 1 - c * 0.85);
+      } else {
+        const side = (L - R) * 0.34;
+        const notchedMid = mid - lp2State * (0.98 * c);
+        val = side * (0.45 + 0.25 * c) + lpState * (0.45 * c) + notchedMid * (cfg.mode === 'max' ? 0.08 * (1 - c) : 0.20 * (1 - c));
+      }
+      if (speechMask) {
+        const targetD = speechMask[i] ? 0.025 : 1.0;
+        duck += (targetD - duck) * 0.005;
+        val *= duck;
+      }
+      out[i] = Math.max(-0.98, Math.min(0.98, val * bg));
     }
 
     const resBuf = new AudioBuffer({ length: len, numberOfChannels: 1, sampleRate: sr });
@@ -20259,9 +20264,9 @@ let mainVrGraph = null;
       const cfg = getVr();
       if (mod30Graph) {
         // FIX: Pass real percentage (e.g. 100, NOT 0.55!), so background SFX/music actually plays loud & clear!
-        const bgPct = cfg.enabled ? cfg.bgGainPct : 75;
-        const cutPct = cfg.enabled ? Math.max(88, cfg.vocalCutPct) : 95;
-        mod30Graph.update(mod30DubOn && !window.__ctsModIsRawSplit, cfg.mode, cutPct, bgPct, 1.0, speakingNow);
+        const bgPct = cfg.enabled ? cfg.bgGainPct : 45;
+        const cutPct = cfg.enabled ? cfg.vocalCutPct : 0;
+        mod30Graph.update(mod30DubOn && !window.__ctsModIsRawSplit && cfg.enabled, cfg.mode, cutPct, bgPct, 1.0, mod30DubOn && !window.__ctsModIsRawSplit && speakingNow);
       }
       if (!mod30DubOn && mod30CueNode) { try { mod30CueNode.stop(); } catch {} mod30CueNode = null; }
     };
@@ -25446,7 +25451,7 @@ if (typeof window.addLog !== 'function') {
   // Pitch-Preserving WSOLA + Zero Cue Overlap
   function wsolaFit(pcm,sr,td){
     const rd=pcm.length/sr;if(!isFinite(td)||td<=0.18||rd<=td*1.03)return pcm;
-    const spd=Math.min(1.38,rd/td),wL=Math.round(sr*0.024)&~1,hW=wL>>1,sL=Math.round(sr*0.010),oL=Math.round(pcm.length/spd);
+    const spd=Math.min(1.75,rd/td),wL=Math.round(sr*0.024)&~1,hW=wL>>1,sL=Math.round(sr*0.010),oL=Math.round(pcm.length/spd);
     if(pcm.length<=wL*3||oL<=wL)return pcm;
     const ha=new Float32Array(wL);for(let j=0;j<wL;j++)ha[j]=0.5*(1-Math.cos(2*Math.PI*j/(wL-1)));
     const out=new Float32Array(oL+wL),nm=new Float32Array(oL+wL);
@@ -25473,9 +25478,10 @@ if (typeof window.addLog !== 'function') {
     while(fw<nW-4&&rms[fw]<sTh)fw++;while(lw>fw+3&&rms[lw]<eTh)lw--;
     const tr=pcm.slice(Math.max(0,fw*win-Math.round(sr*0.03)),Math.min(pcm.length,(lw+1)*win+Math.round(sr*0.045)));
     let fit=wsolaFit(tr,sr,Math.max(0.28,sd));
-    if(isFinite(ms)&&ms>0.25){const cs=Math.floor(ms*sr);if(fit.length>cs)fit=fit.slice(0,cs);}
-    let fPk=0;for(let i=0;i<fit.length;i++){const a=Math.abs(fit[i]);if(a>fPk)fPk=a;}
-    if(fPk>0.01&&fPk<0.88){const gN=Math.min(3.5,0.92/fPk);for(let i=0;i<fit.length;i++)fit[i]=Math.max(-0.98,Math.min(0.98,fit[i]*gN));}
+    if(isFinite(ms)&&ms>0.25){const cs=Math.floor(ms*sr);if(fit.length>cs){fit=wsolaFit(fit,sr,ms*0.96);if(fit.length>cs)fit=fit.slice(0,cs);}}
+    let aSq=0,aCn=0,fPk=0;for(let i=0;i<fit.length;i++){const v=fit[i],av=Math.abs(v);if(av>fPk)fPk=av;if(av>0.015){aSq+=v*v;aCn++;}}
+    const rmsA=aCn>20?Math.sqrt(aSq/aCn):fPk*0.35;
+    if(rmsA>0.008){const gN=Math.min(3.8,0.24/rmsA);if(gN>1.02)for(let i=0;i<fit.length;i++){let y=fit[i]*gN;if(Math.abs(y)>0.82)y=Math.sign(y)*(0.82+0.15*Math.tanh((Math.abs(y)-0.82)/0.28));fit[i]=Math.max(-0.97,Math.min(0.97,y));}}
     const fi=Math.min(Math.round(sr*0.008),Math.floor(fit.length/4)),fo=Math.min(Math.round(sr*0.02),Math.floor(fit.length/3));
     for(let i=0;i<fi;i++)fit[i]*=i/fi;for(let i=0;i<fo;i++)fit[fit.length-1-i]*=i/fo;
     return new Blob([fn(fit,sr)],{type:'audio/wav'});
@@ -25521,8 +25527,8 @@ if (typeof window.addLog !== 'function') {
       if(!sharedAudioCtx||sharedAudioCtx.state==='closed')sharedAudioCtx=new(window.AudioContext||window.webkitAudioContext)();
       const dur=lPr.vSamples.reduce((m,s)=>Math.max(m,(s.cts+s.duration)/s.timescale),0)||600;
       const ab=await extAud57(rf,lPr,ws%dur,Math.min(dur,(ws%dur)+(we-ws)),sharedAudioCtx);if(!ab)return;
-      const c0=ab.getChannelData(0),c1=ab.numberOfChannels>1?ab.getChannelData(1):null,bSr=ab.sampleRate*(cp||1),vr=safeGet('cts_king_vr_cfg',{})||{},dk=(!vr.enabled&&Array.isArray(list)&&list.some(c=>c.audioUrl))?list:null;
-      for(let i=0;i<mono.length;i++){const tA=ws+i/oSr,ix=Math.min(c0.length-1,Math.floor((tA-ws)*bSr));if(ix>=0){let v=c1?(c0[ix]+c1[ix])*0.5:c0[ix];if(dk&&dk.some(c=>c.audioUrl&&tA>=c.start-0.05&&tA<=c.end+0.08))v*=0.03;mono[i]+=v*vv;}}
+      const c0=ab.getChannelData(0),c1=ab.numberOfChannels>1?ab.getChannelData(1):null,bSr=ab.sampleRate*(cp||1),vr=safeGet('cts_king_vr_cfg',{})||{},dk=(Array.isArray(list)&&list.some(c=>c.audioUrl))?list:null,bgF=vr.enabled?Math.max(0,Math.min(1.5,(vr.bgGainPct??100)/100)):1.0;
+      for(let i=0;i<mono.length;i++){const tA=ws+i/oSr,ix=Math.min(c0.length-1,Math.floor((tA-ws)*bSr));if(ix>=0){let v=c1?(c0[ix]+c1[ix])*0.5:c0[ix];v*=(dk&&dk.some(c=>c.audioUrl&&tA>=c.start-0.05&&tA<=c.end+0.08))?0.025:bgF;mono[i]+=v*vv;}}
     }catch{}
   };
 
@@ -25549,14 +25555,14 @@ if (typeof window.addLog !== 'function') {
   const wakeC=()=>{try{if(!sharedAudioCtx||sharedAudioCtx.state==='closed')sharedAudioCtx=new(window.AudioContext||window.webkitAudioContext)();if(sharedAudioCtx.state==='suspended')sharedAudioCtx.resume().catch(()=>{});if(!kpOs&&sharedAudioCtx.state==='running'){const o=sharedAudioCtx.createOscillator(),g=sharedAudioCtx.createGain();g.gain.value=0.00001;o.connect(g).connect(sharedAudioCtx.destination);o.start();kpOs=o;}}catch{}};
   const stopDub=(at=0)=>{if(at>0&&sharedAudioCtx){const nw=sharedAudioCtx.currentTime;for(const x of actN)try{x.g.gain.setValueAtTime(x.g.gain.value,Math.max(nw,at-0.015));x.g.gain.linearRampToValueAtTime(0,at);x.n.stop(at+0.005);}catch{}}else{for(const x of actN){try{x.n.stop();}catch{}try{x.n.disconnect();x.g.disconnect();}catch{}}actN.clear();}if(bkEl)try{bkEl.pause();}catch{}if(activeRecAudio){try{activeRecAudio.pause();}catch{}activeRecAudio=null;}window.speechSynthesis?.cancel();};
   const pd2=(t)=>{if(!sharedAudioCtx||!cues.length)return;const ix=cues.findIndex(c=>c.end>=t);if(ix<0)return;for(let i=ix;i<Math.min(cues.length,ix+3);i++){const c=cues[i];if(c&&c.audioUrl&&(!c._audioBuf||c._bufUrl!==c.audioUrl)&&!dcM.has(c.id)){dcM.set(c.id,true);prCh=prCh.then(async()=>{try{const b=await _pDec(c.audioUrl,sharedAudioCtx);if(b){c._audioBuf=b;c._bufUrl=c.audioUrl;}}catch{}finally{dcM.delete(c.id);}});}}for(let i=0;i<ix-10;i++)if(cues[i]._audioBuf)cues[i]._audioBuf=null;};
-  const fireWA=(c,dl,off)=>{if(!c._audioBuf||!sharedAudioCtx||sharedAudioCtx.state!=='running')return false;const spd=parseFloat(document.getElementById('ttsSpeed')?.value||'1')||1;if(off>=c._audioBuf.duration/spd)return true;const wh=sharedAudioCtx.currentTime+Math.max(0,dl);stopDub(wh);const sn=sharedAudioCtx.createBufferSource();sn.buffer=c._audioBuf;sn.playbackRate.value=spd;const gn=sharedAudioCtx.createGain(),vr=safeGet('cts_king_vr_cfg',{})||{};gn.gain.value=(vr.dubVolPct||100)/100;sn.connect(gn).connect(sharedAudioCtx.destination);const e={n:sn,g:gn};actN.add(e);sn.onended=()=>{actN.delete(e);try{gn.disconnect();}catch{}};sn.start(wh,Math.max(0,off*spd));return true;};
+  const fireWA=(c,dl,off)=>{if(!c._audioBuf||!sharedAudioCtx||sharedAudioCtx.state!=='running')return false;const spd=parseFloat(document.getElementById('ttsSpeed')?.value||'1')||1;if(off>=c._audioBuf.duration/spd)return true;const wh=sharedAudioCtx.currentTime+Math.max(0,dl);stopDub(wh);const sn=sharedAudioCtx.createBufferSource();sn.buffer=c._audioBuf;sn.playbackRate.value=spd;const gn=sharedAudioCtx.createGain(),vr=safeGet('cts_king_vr_cfg',{})||{};gn.gain.value=((vr.dubVolPct||100)/100)*1.15;sn.connect(gn).connect(sharedAudioCtx.destination);const e={n:sn,g:gn};actN.add(e);sn.onended=()=>{actN.delete(e);try{gn.disconnect();}catch{}};sn.start(wh,Math.max(0,off*spd));return true;};
 
   window.playCueAudio=async function(id){wakeC();ensureCtsSoundReady();const c=cues.find(x=>x.id===id);if(!c)return;stopDub(0);if(c.audioUrl){if(!c._audioBuf||c._bufUrl!==c.audioUrl)try{const b=await _pDec(c.audioUrl,sharedAudioCtx);if(b){c._audioBuf=b;c._bufUrl=c.audioUrl;}}catch{}if(!c._audioBuf||!fireWA(c,0,0)){const m=getBk();m.src=c.audioUrl;m.play().catch(()=>{});}return;}speakTextDirect(c.km||c.src||'',c.voice,document.getElementById('vidTargetLang')?.value||'km');};
   window.updateVisuals=function(tr){
     const act=cues.find(c=>currentTime>=c.start&&currentTime<=c.end),aId=act?act.id:null;
     if(aId!==lVId||!tr){lVId=aId;const pl=document.getElementById('subPill');if(pl){if(act){pl.style.display='inline-block';pl.textContent=act.km||act.src;}else pl.style.display='none';}document.querySelectorAll('.cue-card').forEach(el=>el.classList.toggle('active-cue',aId!==null&&Number(el.dataset.id)===aId));document.querySelectorAll('.tl-clip').forEach(el=>el.classList.toggle('active',aId!==null&&Number(el.dataset.id)===aId));if(tr&&act)pd2(act.start);}
     const nw=performance.now();if(!tr||nw-lUMs>=100){lUMs=nw;const sb=document.getElementById('seekBar'),tt=document.getElementById('timeTxt'),ph=document.getElementById('tlPlayhead'),ti=document.getElementById('tlInner');if(sb)sb.value=currentTime;if(tt)tt.textContent=fmtTime(currentTime)+' / '+fmtTime(totalDuration);if(ph&&ti)ph.style.left=(currentTime*parseFloat(ti.dataset.px||'32'))+'px';}
-    if(tr){if(sharedAudioCtx&&sharedAudioCtx.state==='suspended')sharedAudioCtx.resume().catch(()=>{});const vid=document.getElementById('videoPlayer'),sp=Boolean(act);if(vid&&vid.src&&!vid.muted&&cues.some(c=>c.audioUrl)&&lDk!==sp){lDk=sp;const vr=safeGet('cts_king_vr_cfg',{})||{};if(vr.enabled){document.getElementById('vrBgRng')?.dispatchEvent(new Event('input',{bubbles:true}));}else{const bv=parseFloat(document.getElementById('vidVolRange')?.value||'1');vid.volume=sp?Math.min(bv,0.02):bv;}}for(let i=0;i<cues.length;i++){const c=cues[i];if(c.start>currentTime+0.08)break;if(c.end<currentTime-0.04||plI.has(c.id))continue;plI.add(c.id);lastSpokenId=c.id;if(c.audioUrl){const dl=Math.max(0,c.start-currentTime),off=Math.max(0,currentTime-c.start);if(!fireWA(c,dl,off)){stopDub(0);const m=getBk();m.src=c.audioUrl;m.playbackRate=parseFloat(document.getElementById('ttsSpeed')?.value||'1')||1;try{if(off>0.05)m.currentTime=off;}catch{}m.play().catch(()=>{});}}else if(!cues.some(x=>x.audioUrl)){stopDub(0);speakTextDirect(c.km||c.src||'',c.voice,document.getElementById('vidTargetLang')?.value||'km');}}}
+    if(tr){if(sharedAudioCtx&&sharedAudioCtx.state==='suspended')sharedAudioCtx.resume().catch(()=>{});const vid=document.getElementById('videoPlayer'),sp=Boolean(act);if(vid&&vid.src&&!vid.muted&&cues.some(c=>c.audioUrl)&&lDk!==sp){lDk=sp;const vr=safeGet('cts_king_vr_cfg',{})||{};if(vr.enabled){window.__ctsMainSp57=sp;if(window.__ctsApplyMainVr57)window.__ctsApplyMainVr57();else document.getElementById('vrBgRng')?.dispatchEvent(new Event('input',{bubbles:true}));}else{const bv=parseFloat(document.getElementById('vidVolRange')?.value||'1');vid.volume=sp?Math.min(bv,0.02):bv;}}for(let i=0;i<cues.length;i++){const c=cues[i];if(c.start>currentTime+0.08)break;if(c.end<currentTime-0.04||plI.has(c.id))continue;plI.add(c.id);lastSpokenId=c.id;if(c.audioUrl){const dl=Math.max(0,c.start-currentTime),off=Math.max(0,currentTime-c.start);if(!fireWA(c,dl,off)){stopDub(0);const m=getBk();m.src=c.audioUrl;m.playbackRate=parseFloat(document.getElementById('ttsSpeed')?.value||'1')||1;try{if(off>0.05)m.currentTime=off;}catch{}m.play().catch(()=>{});}}else if(!cues.some(x=>x.audioUrl)){stopDub(0);speakTextDirect(c.km||c.src||'',c.voice,document.getElementById('vidTargetLang')?.value||'km');}}}
   };
   window.startPlayback=function(){wakeC();ensureCtsSoundReady();stopDub(0);plI.clear();lVId='__i';lDk=null;const m=getBk();if(!m.src)try{m.play().catch(()=>{});}catch{}if('speechSynthesis'in window)window.speechSynthesis.speak(new SpeechSynthesisUtterance(''));document.getElementById('playerSection').classList.remove('collapsed');isPlaying=true;document.getElementById('playBtn').textContent='⏸️ ផ្អាក';pd2(currentTime);const vid=document.getElementById('videoPlayer');if(vid&&vid.src){vid.playbackRate=1.0;vid.loop=vid.duration&&totalDuration>vid.duration+1;vid.currentTime=vid.duration?(currentTime%vid.duration):currentTime;vid.play().catch(()=>{});}if(bgmAudio){bgmAudio.currentTime=currentTime%(bgmAudio.duration||60);bgmAudio.play().catch(()=>{});}clearInterval(playInterval);let lt=performance.now();playInterval=setInterval(()=>{const nw=performance.now(),dt=(nw-lt)/1000;lt=nw;if(vid&&vid.src&&!vid.paused&&vid.duration&&currentTime<=vid.duration&&Math.abs(vid.currentTime-currentTime)<2.5)currentTime=vid.currentTime;else currentTime+=dt;if(currentTime>=totalDuration){currentTime=0;window.pausePlayback();return;}window.updateVisuals(true);},80);};
   window.pausePlayback=function(){isPlaying=false;clearInterval(playInterval);document.getElementById('playBtn').textContent='▶️ លេង';const v=document.getElementById('videoPlayer');if(v&&v.src)v.pause();if(bgmAudio)bgmAudio.pause();stopDub(0);plI.clear();};
@@ -25609,7 +25615,7 @@ if (typeof window.addLog !== 'function') {
     };
     const blobs=new Array(pCues.length).fill(null);let dn=0,cur=0;
     const conc=eng==='cloud_edge'?4:calcW(getProviderKeys('gemini').length,pCues.length,isAutoM());
-    const run1=async(ix,w)=>{const c=pCues[ix],tx=(c.km||c.src||'').trim();if(!tx)return false;const ns=ix<pCues.length-1?pCues[ix+1].start:9e5,ms=Math.max(0.38,ns-c.start-0.03),tg=Math.max(0.38,Math.min(c.end-c.start,ms));for(let a=0;a<3;a++){try{const rb=await s1(tx,c.voice,w+a),ab=await ctx.decodeAudioData(await rb.arrayBuffer()),rp=trimFitStrict(ab,tg,ms,pcm16ToWavBytes);if(rp){const ra=await ctx.decodeAudioData(await rp.slice(0).arrayBuffer());c.end=+Math.min(ns-0.03,Math.max(c.start+0.35,c.start+ra.duration)).toFixed(2);blobs[ix]=rp;return true;}}catch(e){if(e.name==='AbortError')throw e;await sleepAbortable(600,sig);}}return false;};
+    const run1=async(ix,w)=>{const c=pCues[ix],tx=(c.km||c.src||'').trim();if(!tx)return false;const ns=ix<pCues.length-1?pCues[ix+1].start:9e5,ms=Math.max(0.38,ns-c.start-0.03),tg=Math.max(0.38,Math.min(ms,c.end-c.start+0.25));for(let a=0;a<3;a++){try{const rb=await s1(tx,c.voice,w+a),ab=await ctx.decodeAudioData(await rb.arrayBuffer()),rp=trimFitStrict(ab,tg,ms,pcm16ToWavBytes);if(rp){const ra=await ctx.decodeAudioData(await rp.slice(0).arrayBuffer());c.end=+Math.min(ns-0.03,Math.max(c.start+0.35,c.start+ra.duration)).toFixed(2);blobs[ix]=rp;return true;}}catch(e){if(e.name==='AbortError')throw e;await sleepAbortable(600,sig);}}return false;};
     await Promise.all(Array.from({length:Math.min(conc,Math.max(1,pCues.length))},async(_,w)=>{while(cur<pCues.length&&!sig.aborted){const ix=cur++;await run1(ix,w);dn++;if(onP)onP(dn,pCues.length);}}));
     for(let ix=0;ix<pCues.length&&!sig.aborted;ix++)if(!blobs[ix]&&(pCues[ix].km||pCues[ix].src||'').trim()){await sleepAbortable(450,sig);await run1(ix,0);}
     return blobs;
@@ -25687,7 +25693,7 @@ if (typeof window.addLog !== 'function') {
             if(!pp&&!pPr&&!pLB){const cap=await(cCh=cCh.then(async()=>sig.aborted?null:await captureLiveVideoAudioSegment(vid,ch.t,ch.segEnd,sig)));if(cap){b64=cap.data;mt=cap.mimeType;}}
             if(!b64||sig.aborted){sD++;return true;}
 
-            const p1='Listen carefully to ALL '+sDur.toFixed(1)+'s of '+srcN+' movie audio (0.0s to '+sDur.toFixed(1)+'s), including soft whispers and quick exchanges.\n1) Transcribe EVERY short reply and spoken sentence verbatim as its OWN separate cue in '+srcN+' ("src") with accurate start/end seconds—do NOT skip quiet dialogue, do NOT merge separate sentences or speakers.\n2) Translate into 100% NATURAL conversational '+tgtN+' ("tr") matching exact speaking duration (~5 syllables/sec).\nStyle: '+(stMap[stK]||stMap.natural)+'\n3) Tag vocal pitch ("g"): "M"=Male, "F"=Female/child.\nCast: '+(castMem||'Detect')+' | Glossary: '+(document.getElementById('optGlossary')?.value?.trim()||'None')+'\nReturn ONLY JSON array: [{"start":0.42,"end":2.68,"g":"M","src":"...","tr":"..."}]';
+            const p1='Listen carefully to ALL '+sDur.toFixed(1)+'s of '+srcN+' movie audio (0.0s to '+sDur.toFixed(1)+'s), including soft whispers and quick exchanges.\n1) Transcribe EVERY short reply and spoken sentence verbatim as its OWN separate cue in '+srcN+' ("src") with accurate start/end seconds—do NOT skip quiet dialogue, do NOT merge separate sentences or speakers.\n2) Translate into 100% NATURAL conversational '+tgtN+' ("tr") matching exact speaking duration (~5 syllables/sec; keep phrasing concise so dubbing never gets cut off).\nStyle: '+(stMap[stK]||stMap.natural)+'\n3) Tag vocal pitch ("g"): "M"=Male, "F"=Female/child.\nCast: '+(castMem||'Detect')+' | Glossary: '+(document.getElementById('optGlossary')?.value?.trim()||'None')+'\nReturn ONLY JSON array: [{"start":0.42,"end":2.68,"g":"M","src":"...","tr":"..."}]';
             let arr=[];
             try{const raw=await window.__ctsCallAIWorker57('Elite movie transcriber, lip-sync timer & native '+tgtN+' dubbing writer. JSON array only.',p1,sig,[{inlineData:{mimeType:mt,data:b64}}],wId);const cl=stripCodeFences(raw),m=cl.match(/\[[\s\S]*\]/);if(m)try{arr=JSON.parse(m[0]);}catch{}if(!arr.length){const re=/\{[^{}]*\}/g;let x;while((x=re.exec(cl))!==null)try{arr.push(JSON.parse(x[0]));}catch{}}}
             catch(e){if(e.name==='AbortError'||e.status===401||e.status===403||/ដល់កំណត់|Quota/i.test(e.message||''))throw e;if(!isRec){failedCh.push(ci);setBoxStatus('bpStatusBox','info','⚠️ ដុំ #'+(ci+1)+' ជាប់បណ្ដោះអាសន្ន — នឹងស្ដារឡើងវិញ!');return false;}throw e;}
