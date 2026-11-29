@@ -25381,7 +25381,7 @@ if (typeof window.addLog !== 'function') {
     const au=isAutoM();
     if(prov==='gemini'){
       const hm=Array.isArray(extra)&&extra.length>0,sel=settings.geminiModel||'gemini-4-hydrogen',lk=Boolean(settings.lockModel&&document.getElementById('lockGeminiModelChk')?.checked);
-      const ms=[sel,'gemini-4-hydrogen','gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-2.5-flash','gemini-4-argon'].filter((m,i,a)=>m&&a.indexOf(m)===i);
+      const ms=[sel,'gemini-4-hydrogen','gemini-3.8-flash','gemini-3.6-flash','gemini-2.5-flash','gemini-4-argon','gemini-3.5-flash-lite','gemini-3.1-flash-lite'].filter((m,i,a)=>m&&a.indexOf(m)===i);
       const parts=extra?[...extra,{text:user}]:[{text:user}]; let lastErr=null;
       for(let r=0;r<(au?4:1);r++){
         let minW=Infinity;
@@ -25422,16 +25422,21 @@ if (typeof window.addLog !== 'function') {
   window.callAI=(s,u,g,e)=>window.__ctsCallAIWorker57(s,u,g,e,0);
 
   // Cloud Edge-TTS Primary + Gemini TTS Steady Fallback
-  let woke=false;
+  let woke=false,wokePr=null;
   async function synthCloud(txt,role,tgt,sig){
     const V={km:{p:'km-KH-PisethNeural',s:'km-KH-SreymomNeural'},en:{p:'en-US-AndrewNeural',s:'en-US-AvaNeural'},'zh-CN':{p:'zh-CN-YunxiNeural',s:'zh-CN-XiaoxiaoNeural'},th:{p:'th-TH-NiwatNeural',s:'th-TH-PremwadeeNeural'},vi:{p:'vi-VN-NamMinhNeural',s:'vi-VN-HoaiMyNeural'},ja:{p:'ja-JP-KeitaNeural',s:'ja-JP-NanamiNeural'},ko:{p:'ko-KR-InJoonNeural',s:'ko-KR-SunHiNeural'},fr:{p:'fr-FR-HenriNeural',s:'fr-FR-DeniseNeural'},es:{p:'es-ES-AlvaroNeural',s:'es-ES-ElviraNeural'},id:{p:'id-ID-ArdiNeural',s:'id-ID-GadisNeural'}};
     const vm=V[tgt]||V.km, vid=role==='sreymom'?vm.s:vm.p, tc=safeGet('cts_king_tts_cfg',{})||{}, br=Boolean(window.CtsBridge);
+    const st=String(txt||'').replace(/[\r\n]+/g,' ').replace(/[«»「」『』【】\[\]()*"']/g,' ').replace(/\.{2,}/g,' ').replace(/\s+/g,' ').trim()||String(txt||'').trim();
+    if(!st)throw new Error('Empty TTS');
     let url=String(tc.edgeUrl||'').trim();
     if(!url||/127\.0\.0\.1:5050|localhost:5050/i.test(url))url=br?'https://cts-cloud-voice.internal/tts':(CLOUD_URL+'/tts');
     else if(/cts-cloud-voice\.internal/i.test(url)&&!br)url=CLOUD_URL+'/tts';
-    if(!woke){woke=true;const wu=br?'https://cts-cloud-voice.internal/health':(CLOUD_URL+'/');for(let wk=0;wk<6;wk++){try{const wr=await ctsFetchTimeout(wu,{method:'GET',headers:{'X-CTS-App':CLOUD_SEC}},8000,sig);if(wr.ok)break;}catch{}await sleepAbortable(2000,sig);}}
+    if(!woke){
+      if(!wokePr)wokePr=(async()=>{const wu=br?'https://cts-cloud-voice.internal/health':(CLOUD_URL+'/');for(let wk=0;wk<8;wk++){try{const wr=await ctsFetchTimeout(wu,{method:'GET',headers:{'X-CTS-App':CLOUD_SEC}},8000,sig);if(wr.ok){woke=true;return;}}catch{}await sleepAbortable(2000,sig);}woke=true;})().finally(()=>{wokePr=null;});
+      await wokePr;
+    }
     const hdrs={'Content-Type':'application/json'};if(/cts-voice\.onrender\.com/i.test(url))hdrs['X-CTS-App']=CLOUD_SEC;
-    const body=/\/audio\/speech/i.test(url)?{model:'tts-1',input:txt,voice:vid,response_format:'mp3'}:{text:txt,voice:vid};
+    const body=/\/audio\/speech/i.test(url)?{model:'tts-1',input:st,voice:vid,response_format:'mp3'}:{text:st,voice:vid};
     const r=await ctsFetchTimeout(url,{method:'POST',headers:hdrs,body:JSON.stringify(body)},45000,sig);
     if(!r.ok)throw new Error('Cloud Voice HTTP '+r.status);
     const b=await r.blob();if(!b||b.size<120)throw new Error('Empty audio');return b;
@@ -25451,7 +25456,7 @@ if (typeof window.addLog !== 'function') {
   // Pitch-Preserving WSOLA + Zero Cue Overlap
   function wsolaFit(pcm,sr,td){
     const rd=pcm.length/sr;if(!isFinite(td)||td<=0.18||rd<=td*1.03)return pcm;
-    const spd=Math.min(1.75,rd/td),wL=Math.round(sr*0.024)&~1,hW=wL>>1,sL=Math.round(sr*0.010),oL=Math.round(pcm.length/spd);
+    const spd=Math.min(1.42,rd/td),wL=Math.round(sr*0.024)&~1,hW=wL>>1,sL=Math.round(sr*0.010),oL=Math.round(pcm.length/spd);
     if(pcm.length<=wL*3||oL<=wL)return pcm;
     const ha=new Float32Array(wL);for(let j=0;j<wL;j++)ha[j]=0.5*(1-Math.cos(2*Math.PI*j/(wL-1)));
     const out=new Float32Array(oL+wL),nm=new Float32Array(oL+wL);
@@ -25478,7 +25483,7 @@ if (typeof window.addLog !== 'function') {
     while(fw<nW-4&&rms[fw]<sTh)fw++;while(lw>fw+3&&rms[lw]<eTh)lw--;
     const tr=pcm.slice(Math.max(0,fw*win-Math.round(sr*0.03)),Math.min(pcm.length,(lw+1)*win+Math.round(sr*0.045)));
     let fit=wsolaFit(tr,sr,Math.max(0.28,sd));
-    if(isFinite(ms)&&ms>0.25){const cs=Math.floor(ms*sr);if(fit.length>cs){fit=wsolaFit(fit,sr,ms*0.96);if(fit.length>cs)fit=fit.slice(0,cs);}}
+    if(isFinite(ms)&&ms>0.25){const cs=Math.floor(ms*sr);if(fit.length>cs)fit=fit.slice(0,cs);}
     let aSq=0,aCn=0,fPk=0;for(let i=0;i<fit.length;i++){const v=fit[i],av=Math.abs(v);if(av>fPk)fPk=av;if(av>0.015){aSq+=v*v;aCn++;}}
     const rmsA=aCn>20?Math.sqrt(aSq/aCn):fPk*0.35;
     if(rmsA>0.008){const gN=Math.min(3.8,0.24/rmsA);if(gN>1.02)for(let i=0;i<fit.length;i++){let y=fit[i]*gN;if(Math.abs(y)>0.82)y=Math.sign(y)*(0.82+0.15*Math.tanh((Math.abs(y)-0.82)/0.28));fit[i]=Math.max(-0.97,Math.min(0.97,y));}}
@@ -25609,13 +25614,13 @@ if (typeof window.addLog !== 'function') {
     if(tc.engine==='azure'&&!tc.azureKey)tc.engine='auto';
     const eng=(tc.engine==='azure'&&tc.azureKey)?'azure':(tc.engine==='gemini'?'gemini':'cloud_edge');
     const s1=async(tx,rl,w)=>{
-      if(eng==='cloud_edge'){let ce=null;for(let rt=0;rt<4;rt++){try{return await synthCloud(tx,rl,tgt,sig);}catch(e){ce=e;if(e.name==='AbortError')throw e;await sleepAbortable(1500*(rt+1),sig);}}if(getProviderKeys('gemini').length){try{return await window.generateGeminiTtsBlob(tx,rl,sig,w);}catch(ge){if(ge.name==='AbortError')throw ge;}}throw ce||new Error('Cloud Voice Unavailable');}
+      if(eng==='cloud_edge'){let ce=null;for(let rt=0;rt<5;rt++){try{return await synthCloud(tx,rl,tgt,sig);}catch(e){ce=e;if(e.name==='AbortError')throw e;await sleepAbortable(1200*(rt+1),sig);}}throw ce||new Error('Cloud Voice Unavailable');}
       if(eng==='azure'){const sdk=window.SpeechSDK||await new Promise((r,j)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/microsoft-cognitiveservices-speech-sdk@latest/distrib/browser/microsoft.cognitiveservices.speech.sdk.bundle-min.js';s.onload=()=>r(window.SpeechSDK);s.onerror=j;document.head.appendChild(s);});const sc=sdk.SpeechConfig.fromSubscription(tc.azureKey,tc.azureRegion||'southeastasia');sc.speechSynthesisOutputFormat=sdk.SpeechSynthesisOutputFormat.Riff24Khz16BitMonoPcm;const vid=rl==='sreymom'?'km-KH-SreymomNeural':'km-KH-PisethNeural',ssml='<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="km-KH"><voice name="'+vid+'">'+String(tx||'').replace(/[<>&'"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;',"'":'&apos;','"':'&quot;'}[c]))+'</voice></speak>',syn=new sdk.SpeechSynthesizer(sc,null);return await new Promise((rs,rj)=>syn.speakSsmlAsync(ssml,r=>{try{syn.close();}catch{}if(r.reason===sdk.ResultReason.SynthesizingAudioCompleted&&r.audioData)rs(new Blob([r.audioData],{type:'audio/wav'}));else rj(new Error(r.errorDetails||'Azure err'));},e=>{try{syn.close();}catch{}rj(e);}));}
       return await window.generateGeminiTtsBlob(tx,rl,sig,w);
     };
     const blobs=new Array(pCues.length).fill(null);let dn=0,cur=0;
-    const conc=eng==='cloud_edge'?4:calcW(getProviderKeys('gemini').length,pCues.length,isAutoM());
-    const run1=async(ix,w)=>{const c=pCues[ix],tx=(c.km||c.src||'').trim();if(!tx)return false;const ns=ix<pCues.length-1?pCues[ix+1].start:9e5,ms=Math.max(0.38,ns-c.start-0.03),tg=Math.max(0.38,Math.min(ms,c.end-c.start+0.25));for(let a=0;a<3;a++){try{const rb=await s1(tx,c.voice,w+a),ab=await ctx.decodeAudioData(await rb.arrayBuffer()),rp=trimFitStrict(ab,tg,ms,pcm16ToWavBytes);if(rp){const ra=await ctx.decodeAudioData(await rp.slice(0).arrayBuffer());c.end=+Math.min(ns-0.03,Math.max(c.start+0.35,c.start+ra.duration)).toFixed(2);blobs[ix]=rp;return true;}}catch(e){if(e.name==='AbortError')throw e;await sleepAbortable(600,sig);}}return false;};
+    const conc=eng==='cloud_edge'?2:calcW(getProviderKeys('gemini').length,pCues.length,isAutoM());
+    const run1=async(ix,w)=>{const c=pCues[ix],tx=(c.km||c.src||'').trim();if(!tx)return false;const ns=ix<pCues.length-1?pCues[ix+1].start:9e5,ms=Math.max(0.38,ns-c.start-0.03),tg=Math.max(0.38,Math.min(ms,c.end-c.start+0.25));for(let a=0;a<3;a++){try{const rb=await s1(tx,c.voice,w+a),ab=await ctx.decodeAudioData(await rb.arrayBuffer()),tgNat=Math.max(tg,Math.min(ms-0.02,ab.duration/1.32)),rp=trimFitStrict(ab,tgNat,ms,pcm16ToWavBytes);if(rp){const ra=await ctx.decodeAudioData(await rp.slice(0).arrayBuffer());c.end=+Math.min(ns-0.03,Math.max(c.start+0.35,c.start+ra.duration)).toFixed(2);blobs[ix]=rp;return true;}}catch(e){if(e.name==='AbortError')throw e;await sleepAbortable(600,sig);}}return false;};
     await Promise.all(Array.from({length:Math.min(conc,Math.max(1,pCues.length))},async(_,w)=>{while(cur<pCues.length&&!sig.aborted){const ix=cur++;await run1(ix,w);dn++;if(onP)onP(dn,pCues.length);}}));
     for(let ix=0;ix<pCues.length&&!sig.aborted;ix++)if(!blobs[ix]&&(pCues[ix].km||pCues[ix].src||'').trim()){await sleepAbortable(450,sig);await run1(ix,0);}
     return blobs;
@@ -25693,7 +25698,7 @@ if (typeof window.addLog !== 'function') {
             if(!pp&&!pPr&&!pLB){const cap=await(cCh=cCh.then(async()=>sig.aborted?null:await captureLiveVideoAudioSegment(vid,ch.t,ch.segEnd,sig)));if(cap){b64=cap.data;mt=cap.mimeType;}}
             if(!b64||sig.aborted){sD++;return true;}
 
-            const p1='Listen carefully to ALL '+sDur.toFixed(1)+'s of '+srcN+' movie audio (0.0s to '+sDur.toFixed(1)+'s), including soft whispers and quick exchanges.\n1) Transcribe EVERY short reply and spoken sentence verbatim as its OWN separate cue in '+srcN+' ("src") with accurate start/end seconds—do NOT skip quiet dialogue, do NOT merge separate sentences or speakers.\n2) Translate into 100% NATURAL conversational '+tgtN+' ("tr") matching exact speaking duration (~5 syllables/sec; keep phrasing concise so dubbing never gets cut off).\nStyle: '+(stMap[stK]||stMap.natural)+'\n3) Tag vocal pitch ("g"): "M"=Male, "F"=Female/child.\nCast: '+(castMem||'Detect')+' | Glossary: '+(document.getElementById('optGlossary')?.value?.trim()||'None')+'\nReturn ONLY JSON array: [{"start":0.42,"end":2.68,"g":"M","src":"...","tr":"..."}]';
+            const p1='Listen carefully to ALL '+sDur.toFixed(1)+'s of '+srcN+' movie audio (0.0s to '+sDur.toFixed(1)+'s), including soft whispers and quick exchanges.\n1) Transcribe EVERY short reply and spoken sentence verbatim as its OWN separate cue in '+srcN+' ("src") with accurate start/end seconds—do NOT skip quiet dialogue, do NOT merge separate sentences or speakers.\n2) Translate into 100% NATURAL, grammatically accurate spoken '+tgtN+' ("tr") with proper spelling—never broken literal words—matching exact speaking duration (~5 syllables/sec; keep phrasing concise).\nStyle: '+(stMap[stK]||stMap.natural)+'\n3) Tag vocal pitch ("g"): "M"=Male, "F"=Female/child.\nCast: '+(castMem||'Detect')+' | Glossary: '+(document.getElementById('optGlossary')?.value?.trim()||'None')+'\nReturn ONLY JSON array: [{"start":0.42,"end":2.68,"g":"M","src":"...","tr":"..."}]';
             let arr=[];
             try{const raw=await window.__ctsCallAIWorker57('Elite movie transcriber, lip-sync timer & native '+tgtN+' dubbing writer. JSON array only.',p1,sig,[{inlineData:{mimeType:mt,data:b64}}],wId);const cl=stripCodeFences(raw),m=cl.match(/\[[\s\S]*\]/);if(m)try{arr=JSON.parse(m[0]);}catch{}if(!arr.length){const re=/\{[^{}]*\}/g;let x;while((x=re.exec(cl))!==null)try{arr.push(JSON.parse(x[0]));}catch{}}}
             catch(e){if(e.name==='AbortError'||e.status===401||e.status===403||/ដល់កំណត់|Quota/i.test(e.message||''))throw e;if(!isRec){failedCh.push(ci);setBoxStatus('bpStatusBox','info','⚠️ ដុំ #'+(ci+1)+' ជាប់បណ្ដោះអាសន្ន — នឹងស្ដារឡើងវិញ!');return false;}throw e;}
