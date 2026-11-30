@@ -255,7 +255,7 @@
             <path d="M22 86 Q60 95 98 86 L94 102 Q60 110 26 102 Z" fill="url(#goldRing)" stroke="#450a0a" stroke-width="1.5"/><text x="60" y="99" text-anchor="middle" font-family="Inter, sans-serif" font-weight="900" font-size="11.5" fill="#450a0a">KING PRO</text>
           </svg>
         </div>
-        <div class="brand-title"><div class="cts-brand-row"><span class="main-name">CTS KING TOOL</span><span class="cts-pro-pill" data-no-i18n="1">★ PRO</span><span id="ctsVerBadge" class="cts-ver-pill" data-no-i18n="1">v6.1</span></div><small id="vidHeaderStatus">AI 10-Lang Story & Dub</small></div>
+        <div class="brand-title"><div class="cts-brand-row"><span class="main-name">CTS KING TOOL</span><span class="cts-pro-pill" data-no-i18n="1">★ PRO</span><span id="ctsVerBadge" class="cts-ver-pill" data-no-i18n="1">v6.2</span></div><small id="vidHeaderStatus">AI 10-Lang Story & Dub</small></div>
       </div>
       <div class="header-actions">
         <span class="ai-badge" id="engineBadge" onclick="switchTab('settings')">⚙️ AI</span>
@@ -13934,7 +13934,7 @@
     }
 
     async function encodeAudioPart(audioEncoder, aacCfg, partStart, partEnd) {
-      const sr = aacCfg.sampleRate, ch = aacCfg.numberOfChannels, winSec = 30, chunkF = 4096;
+      const sr = aacCfg.sampleRate, ch = aacCfg.numberOfChannels, winSec = 15, chunkF = 4096;
       for (let ws = partStart; ws < partEnd; ws += winSec) {
         if (aborted || audioEncoder.state === 'closed') break;
         const we = Math.min(partEnd, ws + winSec), mono = new Float32Array(await reqAudioFromMain(ws, we)), totF = mono.length;
@@ -14038,32 +14038,10 @@
 
       let currentPart = 0, partStart = 0, partEnd = Math.min(renderDur, partLen);
       let target = null, muxer = null, videoEncoder = null, audioEncoder = null, vErr = null, aErr = null;
-      let opfsA = null, opfsF = null;
-      const expRunId = Date.now();
-      try {
-        if (navigator.storage?.getDirectory) {
-          const r = await navigator.storage.getDirectory();
-          for await (const [nm] of r.entries()) {
-            if (nm.startsWith('cts_exp_')) await r.removeEntry(nm).catch(() => {});
-          }
-        }
-      } catch {}
 
-      const openPart = async pi => {
+      const openPart = pi => {
         partStart = pi * partLen; partEnd = Math.min(renderDur, (pi + 1) * partLen);
-        opfsA = null; opfsF = null;
-        try {
-          if (navigator.storage?.getDirectory && typeof Mp4Muxer.StreamTarget === 'function') {
-            const r = await navigator.storage.getDirectory();
-            opfsF = await r.getFileHandle('cts_exp_' + expRunId + '_' + pi + '.mp4', { create: true });
-            if (opfsF.createSyncAccessHandle) {
-              opfsA = await opfsF.createSyncAccessHandle();
-              opfsA.truncate(0);
-              target = new Mp4Muxer.StreamTarget({ onData: (d, p) => opfsA.write(d, { at: p }), chunked: true, chunkSize: 2 * 1024 * 1024 });
-            }
-          }
-        } catch { opfsA = null; opfsF = null; }
-        if (!opfsA) target = new Mp4Muxer.ArrayBufferTarget();
+        target = new Mp4Muxer.ArrayBufferTarget();
         const opts = { target, video: { codec: 'avc', width: w, height: h }, fastStart: false, firstTimestampBehavior: 'offset' };
         if (aacCfg) opts.audio = { codec: 'aac', numberOfChannels: aacCfg.numberOfChannels, sampleRate: aacCfg.sampleRate };
         muxer = new Mp4Muxer.Muxer(opts); vErr = null; aErr = null;
@@ -14075,34 +14053,18 @@
 
       const closePart = async pi => {
         if (!muxer) return;
-        try { if (videoEncoder && videoEncoder.state !== 'closed') { await videoEncoder.flush(); videoEncoder.close(); } } catch {}
         if (!aborted && audioEncoder && !aErr) {
           self.postMessage({ type: 'progText', text: '🔊 កំពុងភ្ជាប់សំឡេង MP4...' });
           await encodeAudioPart(audioEncoder, aacCfg, partStart, partEnd);
           if (!aErr && audioEncoder.state !== 'closed') { try { await audioEncoder.flush(); } catch {} }
           try { if (audioEncoder.state !== 'closed') audioEncoder.close(); } catch {}
-        } else {
-          try { if (audioEncoder && audioEncoder.state !== 'closed') audioEncoder.close(); } catch {}
         }
+        try { if (videoEncoder.state !== 'closed') { await videoEncoder.flush(); videoEncoder.close(); } } catch {}
         muxer.finalize();
-        if (!aborted) {
-          if (opfsA && opfsF) {
-            try { opfsA.flush(); opfsA.close(); } catch {}
-            const f = await opfsF.getFile();
-            target = null; muxer = null; opfsA = null; opfsF = null;
-            self.postMessage({ type: 'partDone', pIdx: pi, numParts, partDur: partEnd - partStart, file: f });
-          } else {
-            const ab = target.buffer;
-            target = null; muxer = null;
-            self.postMessage({ type: 'partDone', pIdx: pi, numParts, partDur: partEnd - partStart, buffer: ab }, [ab]);
-          }
-        } else {
-          if (opfsA) try { opfsA.close(); } catch {}
-          opfsA = null; opfsF = null; target = null; muxer = null;
-        }
+        if(!aborted){if(opfsA&&opfsF){try{opfsA.flush();opfsA.close();}catch{}const f=await opfsF.getFile();target=null;muxer=null;opfsA=null;opfsF=null;self.postMessage({type:'partDone',pIdx:pi,numParts,partDur:partEnd-partStart,file:f});}else{const ab=target.buffer;target=null;muxer=null;self.postMessage({type:'partDone',pIdx:pi,numParts,partDur:partEnd-partStart,buffer:ab},[ab]);}}else if(opfsA)try{opfsA.close();}catch{}
       };
 
-      await openPart(0);
+      openPart(0);
       const decodedFrames = [];
       let dErr = null, feedDone = false, decodedIdx = 0, encodedInPart = 0, totalEncoded = 0, partBaseTsUs = null, prevTs = -1;
       const decoder = new VideoDecoder({ output: frame => { decodedFrames.push(frame); }, error: e => { dErr = e; } });
@@ -14122,7 +14084,7 @@
               if (s.offset < winStart || s.offset + s.size > winEnd) break;
               while ((decoder.decodeQueueSize >= 8 || decodedFrames.length >= 4) && !aborted && !dErr && !vErr) await fastYield();
               if (aborted || dErr || vErr) break;
-              const ctsVal = Number.isFinite(s.cts) ? s.cts : s.dts; const tsUs = loopOffsetUs + Math.round((ctsVal / s.timescale) * 1e6);
+              const tsUs = loopOffsetUs + Math.round((s.cts / s.timescale) * 1e6);
               if (tsUs / 1e6 >= renderDur + 0.5) { i = samples.length; break; }
               decoder.decode(new EncodedVideoChunk({ type: s.is_sync ? 'key' : 'delta', timestamp: tsUs, duration: Math.max(1000, Math.round((s.duration / s.timescale) * 1e6)), data: new Uint8Array(buf, s.offset - winStart, s.size) }));
               i++;
@@ -14141,7 +14103,7 @@
         const rawUs = frame.timestamp, tSec = Math.max(0, rawUs / 1e6), curIdx = decodedIdx++;
         if (tSec >= renderDur) { frame.close(); continue; }
         if (tSec >= partEnd && currentPart + 1 < numParts) {
-          await closePart(currentPart); currentPart++; await openPart(currentPart);
+          await closePart(currentPart); currentPart++; openPart(currentPart);
           encodedInPart = 0; partBaseTsUs = null; prevTs = -1;
         }
         if (tSec < partStart || (curIdx % dropFactor !== 0)) { frame.close(); continue; }
@@ -14340,7 +14302,6 @@
     const worker = new Worker(workerUrl);
     activeWorker16 = worker;
 
-    const expCueCache = new Map();
     const mixWin = async (ws, we) => {
       const sr = aacCfg.sampleRate, totF = Math.max(1, Math.round((we - ws) * sr)), mono = new Float32Array(totF);
       const crPitch = pro.crAudioPitch || 1.0;
@@ -14367,7 +14328,7 @@
         for (let i = sI; i <= eI; i++) speechMask[i] = 1;
         if (!c.audioUrl) continue;
         try {
-          let b = expCueCache.get(c.audioUrl); if (!b) { b = await decodeUrlToAudioBuffer(c.audioUrl, sharedAudioCtx); if (b) { if (expCueCache.size >= 24) expCueCache.delete(expCueCache.keys().next().value); expCueCache.set(c.audioUrl, b); } }
+          const b = await decodeUrlToAudioBuffer(c.audioUrl, sharedAudioCtx);
           if (!b) continue;
           const c0 = b.getChannelData(0), bSr = b.sampleRate;
           for (let i = 0; i < totF; i++) {
@@ -14435,7 +14396,6 @@
       });
 
       try { worker.terminate(); } catch {}
-      expCueCache.clear();
       URL.revokeObjectURL(workerUrl);
       activeWorker16 = null;
 
@@ -20223,17 +20183,17 @@ let mainVrGraph = null;
 
       let val;
       if (isStereo && (cfg.mode === 'stereo' || cfg.mode === 'auto' || cfg.mode === 'max')) {
-        const side = (L - R) * 0.34;
-        const notchedMid = mid - lpVoc * (0.88 * c);
-        val = side * (0.45 + 0.25 * c) + lpBass * 0.65 + air * 0.55 + notchedMid * (cfg.mode === 'max' ? 0.10 : 0.25);
+        const side = (L - R);
+        const notchedMid = mid - lpVoc * (0.85 * c);
+        val = side * (0.65 + 0.55 * c) + lpBass * 0.95 + air * 0.85 + notchedMid * (cfg.mode === 'max' ? 0.20 : 0.30);
       } else {
-        // Mono-safe or Cue-Cut / Notch: preserve Bass & High SFX cleanly, subtract vocal band!
-        val = lpBass * 0.65 + air * 0.60 + (mid - lpVoc * (0.88 * c)) * Math.max(0.18, 1 - 0.75 * c);
+        // Mono-safe or Cue-Cut / Notch: preserve Bass & High SFX 100%, subtract only vocal band!
+        val = lpBass * 1.0 + air * 0.90 + (mid - lpVoc * (0.85 * c)) * 0.65;
       }
 
-      if (speechMask) {
-        const targetD = speechMask[i] ? 0.025 : 1.0;
-        duck += (targetD - duck) * 0.005;
+      if (speechMask && (cfg.mode === 'cue-cut' || cfg.mode === 'auto' || cfg.mode === 'max')) {
+        const targetD = speechMask[i] ? (1 - 0.38 * c) : 1.0;
+        duck += (targetD - duck) * 0.0025;
         val *= duck;
       }
       out[i] = Math.max(-0.98, Math.min(0.98, val * bg));
@@ -24887,7 +24847,7 @@ body.cts-desktop-mode #cueList .cue-card {
     const hasMedia = Array.isArray(parts) && parts.some(p => p && p.inlineData);
     const timeoutMs = hasMedia ? 120000 : 75000;
     const genCfg = { temperature: hasMedia ? 0.2 : 0.3, maxOutputTokens: 16384 };
-    if (/gemini-(3\.8|4)/i.test(model)) genCfg.thinkingConfig = { thinkingLevel: 'LOW' }; else if (/gemini-2\.5-flash/i.test(model)) genCfg.thinkingConfig = { thinkingBudget: 0 };
+    if (/gemini-(3\.8|4)/i.test(model)) genCfg.thinkingConfig = { thinkingLevel: 'LOW' };
 
     const sendReq = async cfg => {
       const bodyObj = { contents: [{ role: 'user', parts }], generationConfig: cfg, safetySettings: SAFETY_NONE };
@@ -25400,7 +25360,7 @@ if (typeof window.addLog !== 'function') {
   ['play','pause','ended'].forEach(ev=>document.addEventListener(ev,syncPB,true));
 
   // Dynamic Key Reserve Pool (1..N keys) + Auto-Refresh Cooldown
-  const kh=new Map(); let actIdx=0,lastUi=0,lastFastM=null;
+  const kh=new Map(); let actIdx=0,lastUi=0;
   const isAutoM=()=>{const m=safeGet('cts_king_key_mode',{mode:'auto'});return !m||m.mode!=='manual';};
   const calcW=(n,t,au)=>(!au||n<=2)?1:(n<=4?Math.min(t,2):Math.min(t,Math.max(2,Math.min(4,Math.floor(n*0.45)))));
   const getKS=(k,sc)=>{const s=kh.get(k+'|'+sc)||kh.get(k+'|all');if(!s)return{state:'ok',w:0};if(s.u===Infinity)return{state:'limit',w:9e5};const l=s.u-Date.now();if(l<=0){kh.delete(k+'|'+sc);kh.delete(k+'|all');return{state:'ok',w:0};}if(s.daily)return{state:'limit',w:Math.ceil(l/1000)};return{state:'cool',w:Math.ceil(l/1000)};};
@@ -25413,10 +25373,10 @@ if (typeof window.addLog !== 'function') {
     if(_prPool)_prPool();
     const list=document.getElementById('keyPoolList'); if(!list||!Array.isArray(apiKeyPool))return;
     const items=list.querySelectorAll('.key-pool-item');
-    const _selM=settings.geminiModel||'gemini-4-hydrogen',_chkMs=[_selM,'gemini-3.8-flash','gemini-3.6-flash','gemini-2.5-flash','gemini-4-argon'].filter((m,i,a)=>m&&a.indexOf(m)===i);apiKeyPool.forEach((it,ix)=>{const el=items[ix],mt=el?.querySelector('.key-pool-meta');if(!mt)return;mt.querySelector('.cts57-kb')?.remove();if(it.provider!=='gemini'){const s=getKS(it.key,'gen');if(s.state!=='ok'){const b=document.createElement('span');b.className='cts57-kb';b.style.cssText='font-size:9.5px;padding:1px 5px;border-radius:4px;background:#3b1019;color:#fca5a5;white-space:nowrap;';b.textContent=s.state==='cool'?('⏳ '+s.w+'s'):'🔴 Limit';mt.appendChild(b);}return;}const sAll=getKS(it.key,'all');let txt='',bg='#3b1019',fg='#fca5a5';if(sAll.state==='limit'){txt='🔴 Limit';}else{const s0=getKS(it.key,'gen|'+_selM);if(s0.state==='cool'){txt='⏳ '+s0.w+'s';}else if(s0.state==='limit'){const okM=_chkMs.some(m=>getKS(it.key,'gen|'+m).state==='ok');if(okM){txt='⚡ Auto';bg='rgba(16,185,129,0.18)';fg='#6ee7b7';}else{let cw=Infinity;for(const m of _chkMs){const sm=getKS(it.key,'gen|'+m);if(sm.state==='cool')cw=Math.min(cw,sm.w);}txt=isFinite(cw)?('⏳ '+cw+'s'):'🔴 Limit';}}}if(txt){const b=document.createElement('span');b.className='cts57-kb';b.style.cssText='font-size:9.5px;padding:1px 5px;border-radius:4px;background:'+bg+';color:'+fg+';white-space:nowrap;';b.textContent=txt;mt.appendChild(b);}});
+    apiKeyPool.forEach((it,ix)=>{const el=items[ix],mt=el?.querySelector('.key-pool-meta');if(!mt)return;mt.querySelector('.cts57-kb')?.remove();let st={state:'ok',w:0};for(const[ks]of kh)if(ks.startsWith(it.key+'|')){const s=getKS(it.key,ks.split('|').slice(1).join('|'));if(s.state!=='ok'){st=s;break;}}if(st.state!=='ok'){const b=document.createElement('span');b.className='cts57-kb';b.style.cssText='font-size:9.5px;padding:1px 5px;border-radius:4px;background:#3b1019;color:#fca5a5;white-space:nowrap;';b.textContent=st.state==='cool'?('⏳ '+st.w+'s'):'🔴 Limit';mt.appendChild(b);}});
   };
   const _prRst=window.resetAllKeyLimits;
-  window.resetAllKeyLimits=function(){kh.clear();actIdx=0;lastFastM=null;if(_prRst)_prRst();else{try{window.renderKeyPool();}catch{}toast('♻️ Reset Limits!');}};
+  window.resetAllKeyLimits=function(){kh.clear();actIdx=0;if(_prRst)_prRst();else{try{window.renderKeyPool();}catch{}toast('♻️ Reset Limits!');}};
 
   const pickKeys=(all,wId,sc)=>{if(!isAutoM())return[settings.geminiKey||all[0]].filter(Boolean);const b=(actIdx+(wId||0))%all.length;return all.slice(b).concat(all.slice(0,b)).filter(k=>getKS(k,sc).state==='ok');};
 
@@ -25427,22 +25387,21 @@ if (typeof window.addLog !== 'function') {
     const au=isAutoM();
     if(prov==='gemini'){
       const hm=Array.isArray(extra)&&extra.length>0,sel=settings.geminiModel||'gemini-4-hydrogen',lk=Boolean(settings.lockModel&&document.getElementById('lockGeminiModelChk')?.checked);
-      const _baseMs=[sel,'gemini-4-hydrogen','gemini-3.8-flash','gemini-3.6-flash','gemini-2.5-flash','gemini-4-argon','gemini-3.5-flash-lite','gemini-3.1-flash-lite'];
-      const ms=(lastFastM&&lastFastM!==sel&&all.every(k=>getKS(k,'gen|'+sel).state==='limit')?[sel,lastFastM,..._baseMs]:_baseMs).filter((m,i,a)=>m&&a.indexOf(m)===i);
+      const ms=[sel,'gemini-4-hydrogen','gemini-3.8-flash','gemini-3.6-flash','gemini-2.5-flash','gemini-4-argon','gemini-3.5-flash-lite','gemini-3.1-flash-lite'].filter((m,i,a)=>m&&a.indexOf(m)===i);
       const parts=extra?[...extra,{text:user}]:[{text:user}]; let lastErr=null;
       for(let r=0;r<(au?4:1);r++){
         let minW=Infinity;
         for(const m of ms){
           if(lk&&m!==sel&&(!au||!all.every(k=>getKS(k,'gen|'+sel).state==='limit')))break;
           if(lk&&au&&m!==sel&&wId===0)['bpStatusBox','cuesStatus'].forEach(id=>{const el=document.getElementById(id);if(el&&el.classList.contains('show'))setBoxStatus(id,'info','🔄 '+sel+' អស់ Quota ថ្ងៃនេះ → ប្ដូរទៅ '+m);});
-          const sc='gen|'+m,qk=pickKeys(all,wId,sc);let mErr=0;
+          const sc='gen|'+m,qk=pickKeys(all,wId,sc);
           if(!qk.length){for(const k of all){const s=getKS(k,sc);if(s.state==='cool')minW=Math.min(minW,s.w*1000);}continue;}
           for(const k of qk){
             if(sig?.aborted)throw new DOMException('Aborted','AbortError');
             const kn=all.indexOf(k)+1; if(au&&wId===0&&k!==settings.geminiKey)syncKUI('gemini',k,'');
             const tc=new AbortController();let to=false;const onA=()=>tc.abort();if(sig)sig.addEventListener('abort',onA,{once:true});
-            const tm=setTimeout(()=>{to=true;tc.abort();},hm?42000:24000);
-            try{const _res57=await window.callGeminiParts(k,m,sys,parts,tc.signal);lastFastM=m;return _res57;}
+            const tm=setTimeout(()=>{to=true;tc.abort();},hm?65000:30000);
+            try{return await window.callGeminiParts(k,m,sys,parts,tc.signal);}
             catch(e){
               lastErr=e; if(to&&(!sig||!sig.aborted)){const te=new Error('Timeout');te.status=504;lastErr=te;}
               if(sig?.aborted)throw new DOMException('Aborted','AbortError');
@@ -25454,11 +25413,11 @@ if (typeof window.addLog !== 'function') {
                 if(nx)syncKUI('gemini',nx,'🔄 Key #'+kn+' ('+(rs==='rpm'?'Cooldown':'Limit')+') → Key បម្រុង #'+(all.indexOf(nx)+1));
                 if(!au)throw new Error('Key #'+kn+' ដល់កំណត់!'); continue;
               }
-              if([500,502,503,504].includes(lastErr.status)||(!lastErr.status&&/fetch|network|load failed/i.test(msg))){minW=Math.min(minW,4000);if((lastErr.status===503||++mErr>=2)&&ms.length>1)break;continue;} throw lastErr;
+              if([500,502,503,504].includes(lastErr.status)||(!lastErr.status&&/fetch|network|load failed/i.test(msg))){minW=Math.min(minW,4000);if(lastErr.status===503&&ms.length>1)break;continue;} throw lastErr;
             }finally{clearTimeout(tm);if(sig)sig.removeEventListener('abort',onA);}
           }
         }
-        if(au&&r<3&&isFinite(minW)){for(let s=Math.min(25,Math.max(3,Math.ceil(minW/1000)));s>0;s--){if(sig?.aborted)throw new DOMException('Aborted','AbortError');if(wId===0||Date.now()-(window.__ctsArUi57||0)>1500){window.__ctsArUi57=Date.now();['bpStatusBox','cuesStatus'].forEach(id=>{const el=document.getElementById(id);if(el&&el.classList.contains('show'))setBoxStatus(id,'info','⏳ Auto-Refresh បន្តក្នុង '+s+'s...');});}await sleepAbortable(1000,sig);}}else break;
+        if(au&&r<3&&isFinite(minW)){for(let s=Math.min(35,Math.max(3,Math.ceil(minW/1000)));s>0;s--){if(sig?.aborted)throw new DOMException('Aborted','AbortError');if(wId===0||Date.now()-(window.__ctsArUi57||0)>1500){window.__ctsArUi57=Date.now();['bpStatusBox','cuesStatus'].forEach(id=>{const el=document.getElementById(id);if(el&&el.classList.contains('show'))setBoxStatus(id,'info','⏳ Auto-Refresh បន្តក្នុង '+s+'s...');});}await sleepAbortable(1000,sig);}}else break;
       }
       throw lastErr||new Error('API Keys ទាំង '+all.length+' ដល់កំណត់!');
     }
@@ -25640,7 +25599,7 @@ if (typeof window.addLog !== 'function') {
   const idbGetAll=async(n,s)=>{const d=await openDb(n,s);return new Promise((r,j)=>{const t=d.transaction(s,'readonly'),q=t.objectStore(s).getAll();q.onsuccess=()=>{d.close();r((q.result||[]).sort((a,b)=>a.partIndex-b.partIndex));};q.onerror=e=>{d.close();j(e.target.error);};});};
   const idbClr=async(n,s)=>{const d=await openDb(n,s);return new Promise((r,j)=>{const t=d.transaction(s,'readwrite');t.objectStore(s).clear();t.oncomplete=()=>{d.close();r();};t.onerror=e=>{d.close();j(e.target.error);};});};
 
-  function prep16k(ab){const cp=to16k(ab);if(!cp||!cp.pcm16.length)return null;const n=cp.pcm16.length,out=new Float32Array(n),al=Math.exp(-2*Math.PI*180/16000);let px=0,py=0,pk=0,sq=0;for(let i=0;i<n;i++){const x=cp.pcm16[i]/32768,y=al*(py+x-px);px=x;py=y;out[i]=y;if(Math.abs(y)>pk)pk=Math.abs(y);sq+=y*y;}if(Math.sqrt(sq/n)<0.0003)return null;if(pk>0.004&&pk<0.68){const g=Math.min(5.0,0.85/pk);for(let i=0;i<n;i++)out[i]=Math.max(-0.98,Math.min(0.98,out[i]*g));}const ev=mkEnv(cp.pcm16,16000);return{base64:uint8ToBase64(pcm16ToWavBytes(out,16000)),cp,env:ev,islands:getIslands(ev)};}
+  function prep16k(ab){const cp=to16k(ab);if(!cp||!cp.pcm16.length)return null;const n=cp.pcm16.length,out=new Float32Array(n),al=Math.exp(-2*Math.PI*180/16000);let px=0,py=0,pk=0,sq=0;for(let i=0;i<n;i++){const x=cp.pcm16[i]/32768,y=al*(py+x-px);px=x;py=y;out[i]=y;if(Math.abs(y)>pk)pk=Math.abs(y);sq+=y*y;}if(Math.sqrt(sq/n)<0.0022)return null;if(pk>0.02&&pk<0.68){const g=Math.min(2.6,0.85/pk);for(let i=0;i<n;i++)out[i]=Math.max(-0.98,Math.min(0.98,out[i]*g));}const ev=mkEnv(cp.pcm16,16000);return{base64:uint8ToBase64(pcm16ToWavBytes(out,16000)),cp,env:ev,islands:getIslands(ev)};}
 
   async function buildSl57(rf,pr,pt){
     const{vTrack:vt,vSamples:vs,vDesc:vd,rotDeg:rot,aTrack:at,aSamples:as,aDesc:ad}=pr,vSl=vs.slice(pt.sIdx,pt.eIdx);
@@ -25731,11 +25690,10 @@ if (typeof window.addLog !== 'function') {
         let sb=pv?.videoBlob||null;if(!sb){if(canRe&&preSp[pi]?.videoBlob)sb=preSp[pi].videoBlob;else if(pts.length===1&&rf.type==='video/mp4')sb=rf;else if(pr?.vSamples?.length&&pt.sIdx!==undefined)sb=await buildSl57(rf,pr,pt);}
         let pPr=pr,pLB=legB,loc=false;if(canRe&&sb){pPr=await probe57(sb).catch(()=>null);if(pPr)loc=true;}if(!pPr&&sb){pPr=await probe57(sb).catch(()=>null);if(pPr)loc=true;}if(!pPr&&!pLB&&sb&&sb.size<=145*1024*1024)try{const u=URL.createObjectURL(sb);pLB=await _pDec(u,ctx);URL.revokeObjectURL(u);loc=true;}catch{}
 
-        const segLen=60,ov=1.25,pDur=pt.end-pt.start,chs=[];for(let t=pt.start;t<pt.end;t+=segLen){let cE=Math.min(pt.end,t+segLen);if(pt.end-cE>0&&pt.end-cE<8.0){cE=pt.end;chs.push({idx:chs.length,coreT:t,coreEnd:cE,t:chs.length===0?t:Math.max(pt.start,t-ov),segEnd:cE});break;}chs.push({idx:chs.length,coreT:t,coreEnd:cE,t:chs.length===0?t:Math.max(pt.start,t-ov),segEnd:cE>=pt.end?pt.end:Math.min(pt.end,cE+ov)});}
+        const segLen=60,ov=1.25,pDur=pt.end-pt.start,chs=[];for(let t=pt.start;t<pt.end;t+=segLen){const cE=Math.min(pt.end,t+segLen);chs.push({idx:chs.length,coreT:t,coreEnd:cE,t:chs.length===0?t:Math.max(pt.start,t-ov),segEnd:cE>=pt.end?pt.end:Math.min(pt.end,cE+ov)});}
         const wk=calcW(keys.length,chs.length,isAutoM()),resv=Math.max(0,keys.length-wk);
-        const actNums=Array.from({length:wk},(_,i)=>'#'+((i%Math.max(1,keys.length))+1)).join(',');
         updP(pi,8,'⚡ 1-Pass AI ('+wk+' រត់ | '+resv+' បម្រុង)...');
-        setBoxStatus('bpStatusBox','info','⚡ ភាគ '+(pi+1)+'/'+pts.length+': ប្រើ Key '+actNums+' រត់ + '+resv+' Key បម្រុង ('+chs.length+' ដុំ × 60s)');
+        setBoxStatus('bpStatusBox','info','⚡ ភាគ '+(pi+1)+'/'+pts.length+': ប្រើ '+wk+' Key រត់ + ទុក '+resv+' Key បម្រុង ('+chs.length+' ដុំ × 60s)');
 
         const res1=new Array(chs.length).fill([]),failedCh=[];let sD=0,c1=0,cCh=Promise.resolve();
         const runCh=async(ci,wId,isRec=false)=>{
@@ -25764,7 +25722,6 @@ if (typeof window.addLog !== 'function') {
               out.push({id:Date.now()+ci*1000+k,start:aS,end:aE,_ls:rs,_le:re,dur:+(aE-aS).toFixed(2),src:sT,km:tT,voice:vc,audioBlob:null});
             }
             if(pp?.env&&out.length){const tl=out.map(x=>({start:x._ls,end:x._le}));snapOnset(tl,pp.env,0);for(let k=0;k<out.length;k++){out[k].start=+Math.max(0,(ch.t-pt.start)+tl[k].start).toFixed(2);out[k].end=+Math.min(pDur,Math.max(out[k].start+0.38,(ch.t-pt.start)+tl[k].end)).toFixed(2);out[k].dur=+(out[k].end-out[k].start).toFixed(2);}}
-            if(!out.length&&pp?.islands?.length&&!isRec){failedCh.push(ci);setBoxStatus('bpStatusBox','info','⚠️ ដុំ #'+(ci+1)+' គ្មានអក្សរ — នឹងស្ដារឡើងវិញ!');return false;}
             const cS0=ch.coreT-pt.start,cE0=ch.coreEnd-pt.start;
             res1[ci]=out.filter(x=>{const md=(x.start+x.end)*0.5;return (ci===0||md>=cS0)&&(ch.coreEnd>=pt.end||md<cE0);});
             sD++;updP(pi,10+Math.round((Math.min(chs.length,sD)/Math.max(1,chs.length))*45),'⚡ ស្ដាប់+បកប្រែ ('+Math.min(chs.length,sD)+'/'+chs.length+' ដុំ)');
