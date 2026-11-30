@@ -255,7 +255,7 @@
             <path d="M22 86 Q60 95 98 86 L94 102 Q60 110 26 102 Z" fill="url(#goldRing)" stroke="#450a0a" stroke-width="1.5"/><text x="60" y="99" text-anchor="middle" font-family="Inter, sans-serif" font-weight="900" font-size="11.5" fill="#450a0a">KING PRO</text>
           </svg>
         </div>
-        <div class="brand-title"><div class="cts-brand-row"><span class="main-name">CTS KING TOOL</span><span class="cts-pro-pill" data-no-i18n="1">★ PRO</span><span id="ctsVerBadge" class="cts-ver-pill" data-no-i18n="1">v5.9</span></div><small id="vidHeaderStatus">AI 10-Lang Story & Dub</small></div>
+        <div class="brand-title"><div class="cts-brand-row"><span class="main-name">CTS KING TOOL</span><span class="cts-pro-pill" data-no-i18n="1">★ PRO</span><span id="ctsVerBadge" class="cts-ver-pill" data-no-i18n="1">v6.0</span></div><small id="vidHeaderStatus">AI 10-Lang Story & Dub</small></div>
       </div>
       <div class="header-actions">
         <span class="ai-badge" id="engineBadge" onclick="switchTab('settings')">⚙️ AI</span>
@@ -25400,7 +25400,7 @@ if (typeof window.addLog !== 'function') {
   ['play','pause','ended'].forEach(ev=>document.addEventListener(ev,syncPB,true));
 
   // Dynamic Key Reserve Pool (1..N keys) + Auto-Refresh Cooldown
-  const kh=new Map(); let actIdx=0,lastUi=0;
+  const kh=new Map(); let actIdx=0,lastUi=0,lastFastM=null;
   const isAutoM=()=>{const m=safeGet('cts_king_key_mode',{mode:'auto'});return !m||m.mode!=='manual';};
   const calcW=(n,t,au)=>(!au||n<=2)?1:(n<=4?Math.min(t,2):Math.min(t,Math.max(2,Math.min(4,Math.floor(n*0.45)))));
   const getKS=(k,sc)=>{const s=kh.get(k+'|'+sc)||kh.get(k+'|all');if(!s)return{state:'ok',w:0};if(s.u===Infinity)return{state:'limit',w:9e5};const l=s.u-Date.now();if(l<=0){kh.delete(k+'|'+sc);kh.delete(k+'|all');return{state:'ok',w:0};}if(s.daily)return{state:'limit',w:Math.ceil(l/1000)};return{state:'cool',w:Math.ceil(l/1000)};};
@@ -25413,10 +25413,10 @@ if (typeof window.addLog !== 'function') {
     if(_prPool)_prPool();
     const list=document.getElementById('keyPoolList'); if(!list||!Array.isArray(apiKeyPool))return;
     const items=list.querySelectorAll('.key-pool-item');
-    apiKeyPool.forEach((it,ix)=>{const el=items[ix],mt=el?.querySelector('.key-pool-meta');if(!mt)return;mt.querySelector('.cts57-kb')?.remove();let st={state:'ok',w:0};for(const[ks]of kh)if(ks.startsWith(it.key+'|')){const s=getKS(it.key,ks.split('|').slice(1).join('|'));if(s.state!=='ok'){st=s;break;}}if(st.state!=='ok'){const b=document.createElement('span');b.className='cts57-kb';b.style.cssText='font-size:9.5px;padding:1px 5px;border-radius:4px;background:#3b1019;color:#fca5a5;white-space:nowrap;';b.textContent=st.state==='cool'?('⏳ '+st.w+'s'):'🔴 Limit';mt.appendChild(b);}});
+    const _selM=settings.geminiModel||'gemini-4-hydrogen',_chkMs=[_selM,'gemini-3.8-flash','gemini-3.6-flash','gemini-2.5-flash','gemini-4-argon'].filter((m,i,a)=>m&&a.indexOf(m)===i);apiKeyPool.forEach((it,ix)=>{const el=items[ix],mt=el?.querySelector('.key-pool-meta');if(!mt)return;mt.querySelector('.cts57-kb')?.remove();if(it.provider!=='gemini'){const s=getKS(it.key,'gen');if(s.state!=='ok'){const b=document.createElement('span');b.className='cts57-kb';b.style.cssText='font-size:9.5px;padding:1px 5px;border-radius:4px;background:#3b1019;color:#fca5a5;white-space:nowrap;';b.textContent=s.state==='cool'?('⏳ '+s.w+'s'):'🔴 Limit';mt.appendChild(b);}return;}const sAll=getKS(it.key,'all');let txt='',bg='#3b1019',fg='#fca5a5';if(sAll.state==='limit'){txt='🔴 Limit';}else{const s0=getKS(it.key,'gen|'+_selM);if(s0.state==='cool'){txt='⏳ '+s0.w+'s';}else if(s0.state==='limit'){const okM=_chkMs.some(m=>getKS(it.key,'gen|'+m).state==='ok');if(okM){txt='⚡ Auto';bg='rgba(16,185,129,0.18)';fg='#6ee7b7';}else{let cw=Infinity;for(const m of _chkMs){const sm=getKS(it.key,'gen|'+m);if(sm.state==='cool')cw=Math.min(cw,sm.w);}txt=isFinite(cw)?('⏳ '+cw+'s'):'🔴 Limit';}}}if(txt){const b=document.createElement('span');b.className='cts57-kb';b.style.cssText='font-size:9.5px;padding:1px 5px;border-radius:4px;background:'+bg+';color:'+fg+';white-space:nowrap;';b.textContent=txt;mt.appendChild(b);}});
   };
   const _prRst=window.resetAllKeyLimits;
-  window.resetAllKeyLimits=function(){kh.clear();actIdx=0;if(_prRst)_prRst();else{try{window.renderKeyPool();}catch{}toast('♻️ Reset Limits!');}};
+  window.resetAllKeyLimits=function(){kh.clear();actIdx=0;lastFastM=null;if(_prRst)_prRst();else{try{window.renderKeyPool();}catch{}toast('♻️ Reset Limits!');}};
 
   const pickKeys=(all,wId,sc)=>{if(!isAutoM())return[settings.geminiKey||all[0]].filter(Boolean);const b=(actIdx+(wId||0))%all.length;return all.slice(b).concat(all.slice(0,b)).filter(k=>getKS(k,sc).state==='ok');};
 
@@ -25427,7 +25427,8 @@ if (typeof window.addLog !== 'function') {
     const au=isAutoM();
     if(prov==='gemini'){
       const hm=Array.isArray(extra)&&extra.length>0,sel=settings.geminiModel||'gemini-4-hydrogen',lk=Boolean(settings.lockModel&&document.getElementById('lockGeminiModelChk')?.checked);
-      const ms=[sel,'gemini-4-hydrogen','gemini-3.8-flash','gemini-3.6-flash','gemini-2.5-flash','gemini-4-argon','gemini-3.5-flash-lite','gemini-3.1-flash-lite'].filter((m,i,a)=>m&&a.indexOf(m)===i);
+      const _baseMs=[sel,'gemini-4-hydrogen','gemini-3.8-flash','gemini-3.6-flash','gemini-2.5-flash','gemini-4-argon','gemini-3.5-flash-lite','gemini-3.1-flash-lite'];
+      const ms=(lastFastM&&lastFastM!==sel&&all.every(k=>getKS(k,'gen|'+sel).state==='limit')?[sel,lastFastM,..._baseMs]:_baseMs).filter((m,i,a)=>m&&a.indexOf(m)===i);
       const parts=extra?[...extra,{text:user}]:[{text:user}]; let lastErr=null;
       for(let r=0;r<(au?4:1);r++){
         let minW=Infinity;
@@ -25441,7 +25442,7 @@ if (typeof window.addLog !== 'function') {
             const kn=all.indexOf(k)+1; if(au&&wId===0&&k!==settings.geminiKey)syncKUI('gemini',k,'');
             const tc=new AbortController();let to=false;const onA=()=>tc.abort();if(sig)sig.addEventListener('abort',onA,{once:true});
             const tm=setTimeout(()=>{to=true;tc.abort();},hm?65000:30000);
-            try{return await window.callGeminiParts(k,m,sys,parts,tc.signal);}
+            try{const _res57=await window.callGeminiParts(k,m,sys,parts,tc.signal);lastFastM=m;return _res57;}
             catch(e){
               lastErr=e; if(to&&(!sig||!sig.aborted)){const te=new Error('Timeout');te.status=504;lastErr=te;}
               if(sig?.aborted)throw new DOMException('Aborted','AbortError');
@@ -25457,7 +25458,7 @@ if (typeof window.addLog !== 'function') {
             }finally{clearTimeout(tm);if(sig)sig.removeEventListener('abort',onA);}
           }
         }
-        if(au&&r<3&&isFinite(minW)){for(let s=Math.min(35,Math.max(3,Math.ceil(minW/1000)));s>0;s--){if(sig?.aborted)throw new DOMException('Aborted','AbortError');if(wId===0||Date.now()-(window.__ctsArUi57||0)>1500){window.__ctsArUi57=Date.now();['bpStatusBox','cuesStatus'].forEach(id=>{const el=document.getElementById(id);if(el&&el.classList.contains('show'))setBoxStatus(id,'info','⏳ Auto-Refresh បន្តក្នុង '+s+'s...');});}await sleepAbortable(1000,sig);}}else break;
+        if(au&&r<3&&isFinite(minW)){for(let s=Math.min(25,Math.max(3,Math.ceil(minW/1000)));s>0;s--){if(sig?.aborted)throw new DOMException('Aborted','AbortError');if(wId===0||Date.now()-(window.__ctsArUi57||0)>1500){window.__ctsArUi57=Date.now();['bpStatusBox','cuesStatus'].forEach(id=>{const el=document.getElementById(id);if(el&&el.classList.contains('show'))setBoxStatus(id,'info','⏳ Auto-Refresh បន្តក្នុង '+s+'s...');});}await sleepAbortable(1000,sig);}}else break;
       }
       throw lastErr||new Error('API Keys ទាំង '+all.length+' ដល់កំណត់!');
     }
