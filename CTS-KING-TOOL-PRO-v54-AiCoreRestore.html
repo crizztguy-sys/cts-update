@@ -255,7 +255,7 @@
             <path d="M22 86 Q60 95 98 86 L94 102 Q60 110 26 102 Z" fill="url(#goldRing)" stroke="#450a0a" stroke-width="1.5"/><text x="60" y="99" text-anchor="middle" font-family="Inter, sans-serif" font-weight="900" font-size="11.5" fill="#450a0a">KING PRO</text>
           </svg>
         </div>
-        <div class="brand-title"><div class="cts-brand-row"><span class="main-name">CTS KING TOOL</span><span class="cts-pro-pill" data-no-i18n="1">★ PRO</span><span id="ctsVerBadge" class="cts-ver-pill" data-no-i18n="1">v6.2</span></div><small id="vidHeaderStatus">AI 10-Lang Story & Dub</small></div>
+        <div class="brand-title"><div class="cts-brand-row"><span class="main-name">CTS KING TOOL</span><span class="cts-pro-pill" data-no-i18n="1">★ PRO</span><span id="ctsVerBadge" class="cts-ver-pill" data-no-i18n="1">v6.3</span></div><small id="vidHeaderStatus">AI 10-Lang Story & Dub</small></div>
       </div>
       <div class="header-actions">
         <span class="ai-badge" id="engineBadge" onclick="switchTab('settings')">⚙️ AI</span>
@@ -13687,7 +13687,7 @@
 
       const drawMedia = (targetCtx, targetW, targetH, extraScale, rounded) => {
         const vw = (rot === 90 || rot === 270) ? mh : mw, vh = (rot === 90 || rot === 270) ? mw : mh;
-        const sc = Math.max(targetW / vw, targetH / vh) * extraScale;
+        const sc = Math.min(targetW / vw, targetH / vh) * extraScale;
         targetCtx.save();
         if (rounded) {
           const padW = Math.round(cw * 0.06), padH = Math.round(ch * 0.06);
@@ -13706,6 +13706,7 @@
         targetCtx.restore();
       };
 
+      if (!pro.crCinema) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, ch); }
       if (pro.crCinema) {
         // Draw blurred cinema backdrop first
         if (!blurTmpCvs) blurTmpCvs = new OffscreenCanvas(64, 64);
@@ -13738,17 +13739,30 @@
         ctx.fillStyle = bgObj.grad; ctx.fillRect(0, 0, cw, ch);
       }
 
-      // 1. Touch-Positioned Blur Box
+      // 1. Touch-Positioned Blur Box (5 Styles + 8-Handle Size)
       if (cfg.incBlur) {
-        const bx = Math.round((pro.blurX / 100) * cw), bw = Math.round((pro.blurW / 100) * cw);
-        const bh = Math.max(16, Math.round(cfg.bH));
-        const by = Math.max(0, Math.min(ch - bh, Math.round((pro.blurY / 100) * ch)));
-        if (!blurTmpCvs) blurTmpCvs = new OffscreenCanvas(8, 4);
-        const dw = Math.max(8, Math.round(bw / 10)), dh = Math.max(4, Math.round(bh / 10));
-        if (blurTmpCvs.width !== dw || blurTmpCvs.height !== dh) { blurTmpCvs.width = dw; blurTmpCvs.height = dh; }
-        blurTmpCvs.getContext('2d').drawImage(ctx.canvas, bx, by, bw, bh, 0, 0, dw, dh);
-        ctx.drawImage(blurTmpCvs, 0, 0, dw, dh, bx, by, bw, bh);
-        ctx.fillStyle = 'rgba(18, 5, 9, 0.36)'; ctx.fillRect(bx, by, bw, bh);
+        const bx = Math.max(0, Math.round(((pro.blurX ?? 6) / 100) * cw));
+        const bw = Math.max(20, Math.min(cw - bx, Math.round(((pro.blurW ?? 88) / 100) * cw)));
+        const bh = Math.max(16, Math.round(pro.blurH ? (pro.blurH / 100) * ch : cfg.bH));
+        const by = Math.max(0, Math.min(ch - bh, Math.round(((pro.blurY ?? 80) / 100) * ch)));
+        const bst = cfg.blurStyle || 'soft', bpwr = cfg.blurPower || 14;
+        ctx.save();
+        if (bst === 'black') {
+          ctx.fillStyle = 'rgba(0,0,0,0.97)';
+          ctx.fillRect(bx, by, bw, bh);
+        } else {
+          const factor = bst === 'mosaic' ? Math.max(12, Math.round(bpwr * 1.4)) : (bst === 'heavy' ? Math.max(12, bpwr) : (bst === 'frosted' ? Math.max(10, Math.round(bpwr * 0.9)) : Math.max(6, Math.round(bpwr * 0.6))));
+          if (!blurTmpCvs) blurTmpCvs = new OffscreenCanvas(8, 4);
+          const dw = Math.max(4, Math.round(bw / factor)), dh = Math.max(3, Math.round(bh / factor));
+          if (blurTmpCvs.width !== dw || blurTmpCvs.height !== dh) { blurTmpCvs.width = dw; blurTmpCvs.height = dh; }
+          blurTmpCvs.getContext('2d').drawImage(ctx.canvas, bx, by, bw, bh, 0, 0, dw, dh);
+          ctx.imageSmoothingEnabled = (bst !== 'mosaic');
+          ctx.drawImage(blurTmpCvs, 0, 0, dw, dh, bx, by, bw, bh);
+          ctx.imageSmoothingEnabled = true;
+          ctx.fillStyle = bst === 'frosted' ? 'rgba(18,18,28,0.55)' : (bst === 'heavy' ? 'rgba(20,6,10,0.40)' : (bst === 'mosaic' ? 'rgba(20,20,28,0.22)' : 'rgba(20,6,10,0.28)'));
+          ctx.fillRect(bx, by, bw, bh);
+        }
+        ctx.restore();
       }
 
       // 2. Touch-Positioned & Scaled Logo + Watermark
@@ -13769,7 +13783,7 @@
       // 3. Running Ticker Text (5 Styles)
       if (pro.tickerOn && pro.tickerText && pro.tickerText.trim()) {
         const tkTxt = pro.tickerText.trim();
-        const tFs = Math.max(16, Math.round(cw * 0.034));
+        const tFs = Math.max(12, Math.round(cw * 0.034 * (pro.tickerScale || 1)));
         const tKey = cw + '|' + tFs + '|' + pro.tickerColor + '|' + pro.subFont + '|' + tkTxt;
         if (tickerStrip.key !== tKey) {
           const tc = tickerStrip.canvas || new OffscreenCanvas(10, 10), tctx = tc.getContext('2d');
@@ -13782,8 +13796,9 @@
           tctx.fillStyle = pro.tickerColor || '#ffffff'; tctx.fillText(tkTxt, 12, th / 2);
           tickerStrip = { key: tKey, canvas: tc, w: tw, h: th };
         }
+        const twPct = Math.max(20, Math.min(100, pro.tickerW || 100)), barW = Math.round((twPct / 100) * cw), barX = Math.round((cw - barW) / 2);
         const barH = tickerStrip.h + 10, barY = Math.max(0, Math.min(ch - barH, Math.round((pro.tickerY / 100) * ch)));
-        ctx.save();
+        ctx.save(); ctx.beginPath(); ctx.rect(barX, barY, barW, barH); ctx.clip();
         if (pro.tickerStyle === 'neon-bar') {
           const ng = ctx.createLinearGradient(0, barY, cw, barY);
           ng.addColorStop(0, 'rgba(185,28,28,0.88)'); ng.addColorStop(1, 'rgba(180,83,9,0.88)');
@@ -13843,7 +13858,8 @@
           const sc = subCache.canvas || new OffscreenCanvas(10, 10), sctx = sc.getContext('2d');
           const fontStr = '700 ' + fs + 'px "' + (pro.subFont || 'Kantumruy Pro') + '", "Noto Sans Khmer", sans-serif';
           sctx.font = fontStr;
-          const lines = wrapLines(sctx, txt, cw * 0.84, cfg.tgtLoc || 'km');
+          const subMaxW = cw * Math.max(0.35, Math.min(0.92, ((pro.subW || 90) / 100) * 0.94));
+          const lines = wrapLines(sctx, txt, subMaxW, cfg.tgtLoc || 'km');
           const lh = fs * 1.42, padV = Math.round(fs * 0.42), padH = Math.round(fs * 0.65);
           const bh = Math.round(lines.length * lh + padV * 2);
           const mw = Math.min(cw * 0.94, Math.round(Math.max(...lines.map(l => sctx.measureText(l).width)) + padH * 2));
@@ -14252,7 +14268,7 @@
     const renderDur = loopBgVid ? Math.max(cuesEnd + 0.4, vidDur, 4) : (vidDur > 0 ? Math.max(vidDur, cuesEnd + 0.4) : Math.max(cuesEnd + 0.4, 4));
 
     const cfg = {
-      incSub: document.getElementById('expIncSub').checked && document.getElementById('subOverlay').style.display !== 'none',
+      incSub: document.getElementById('expIncSub').checked,
       incBlur: document.getElementById('expIncBlur').checked && document.getElementById('blurBox').classList.contains('on'),
       incAudio: document.getElementById('expIncAudio').checked,
       bBP: parseInt(document.getElementById('blurPosRange').value) / 100,
@@ -14262,7 +14278,9 @@
       subColor: document.getElementById('subColorSelect').value,
       subBP: parseInt(document.getElementById('subPosRange').value) / 100,
       subScale: parseInt(document.getElementById('subSizeRange').value) / 11,
-      tgtLoc: (document.getElementById('vidTargetLang')?.value || 'km').split('-')[0]
+      tgtLoc: (document.getElementById('vidTargetLang')?.value || 'km').split('-')[0],
+        blurStyle: (() => { try { return (JSON.parse(localStorage.getItem('cts_proflow_v46_cfg') || '{}')).blurStyle || 'soft'; } catch { return 'soft'; } })(),
+        blurPower: (() => { try { return (JSON.parse(localStorage.getItem('cts_proflow_v46_cfg') || '{}')).blurPower || 14; } catch { return 14; } })()
     };
 
     const aacCfg = cfg.incAudio ? await pickAudioCfgMain() : null;
@@ -14307,7 +14325,7 @@
       const crPitch = pro.crAudioPitch || 1.0;
 
       // Original Video Audio (with Anti-Copyright pitch shift if enabled!)
-      if (vidComp && vidVol > 0) { const d=vidComp.data,l=d.length,bSr=vidComp.sr*crPitch; for(let i=0;i<totF;i++)mono[i]+=d[Math.floor(((ws+i/sr)*bSr)%l)]*vidVol; } else if(!vidComp&&hasV&&!vid.muted&&vidVol>0&&window.__ctsMixLargeVidAud57){await window.__ctsMixLargeVidAud57(ws,we,sr,mono,vidVol,crPitch,cues);}
+      if (vidComp && vidVol > 0) { const d=vidComp.data,l=d.length,bSr=vidComp.sr*crPitch; for(let i=0;i<totF;i++){const x=(((ws+i/sr)*bSr)%l),i0=x|0,i1=(i0+1)%l;mono[i]+=(d[i0]+(d[i1]-d[i0])*(x-i0))*vidVol;} } else if(!vidComp&&hasV&&!vid.muted&&vidVol>0&&window.__ctsMixLargeVidAud57){await window.__ctsMixLargeVidAud57(ws,we,sr,mono,vidVol,crPitch,cues);}
 
       // Sponsor Video Audio (when active in [sponsorStart, sponsorEnd])
       if (sponsorComp && pro.sponsorOn && pro.sponsorVol > 0) {
@@ -14315,7 +14333,7 @@
         for (let i = 0; i < totF; i++) {
           const t = ws + i / sr;
           if (pro.sponsorEnd <= 0 || (t >= pro.sponsorStart && t <= pro.sponsorEnd)) {
-            mono[i] += d[Math.floor(((t - pro.sponsorStart) * bSr) % l)] * pro.sponsorVol;
+            const x=(((t-pro.sponsorStart)*bSr)%l),i0=x|0,i1=(i0+1)%l; mono[i]+=(d[i0]+(d[i1]-d[i0])*(x-i0))*pro.sponsorVol;
           }
         }
       }
@@ -14345,7 +14363,7 @@
         for (let i = 0; i < totF; i++) {
           const targetDuck = (pro.autoDuckBgm && speechMask[i]) ? 0.24 : 1.0;
           duck += (targetDuck - duck) * 0.002;
-          mono[i] += d[Math.floor(((ws + i / sr) * bSr) % l)] * bgmVol * duck;
+          const x=(((ws+i/sr)*bSr)%l),i0=x|0,i1=(i0+1)%l; mono[i]+=(d[i0]+(d[i1]-d[i0])*(x-i0))*bgmVol*duck;
         }
       }
 
@@ -14392,7 +14410,8 @@
         if (bgBmp) transfers.push(bgBmp);
         if (sponsorData?.bmp) transfers.push(sponsorData.bmp);
         if (sponsorData?.frames) sponsorData.frames.forEach(f => transfers.push(f));
-        worker.postMessage({ type: 'start', rawFile, logoBmp, bgBmp, sponsorData, fontFaces, cuesLite, cfg, pro, p: { cw, ch, fps, is1080, renderDur, splitMins, hasV, hasB, aacCfg } }, transfers);
+        const proSnap = Object.assign({}, pro, window.__ctsPro || {});
+        worker.postMessage({ type: 'start', rawFile, logoBmp, bgBmp, sponsorData, fontFaces, cuesLite, cfg, pro: proSnap, p: { cw, ch, fps, is1080, renderDur, splitMins, hasV, hasB, aacCfg } }, transfers);
       });
 
       try { worker.terminate(); } catch {}
@@ -20183,17 +20202,17 @@ let mainVrGraph = null;
 
       let val;
       if (isStereo && (cfg.mode === 'stereo' || cfg.mode === 'auto' || cfg.mode === 'max')) {
-        const side = (L - R);
-        const notchedMid = mid - lpVoc * (0.85 * c);
-        val = side * (0.65 + 0.55 * c) + lpBass * 0.95 + air * 0.85 + notchedMid * (cfg.mode === 'max' ? 0.20 : 0.30);
+        const side = (L - R) * 0.34;
+        const notchedMid = mid - lpVoc * (0.88 * c);
+        val = side * (0.45 + 0.25 * c) + lpBass * 0.65 + air * 0.55 + notchedMid * (cfg.mode === 'max' ? 0.10 : 0.25);
       } else {
-        // Mono-safe or Cue-Cut / Notch: preserve Bass & High SFX 100%, subtract only vocal band!
-        val = lpBass * 1.0 + air * 0.90 + (mid - lpVoc * (0.85 * c)) * 0.65;
+        // Mono-safe or Cue-Cut / Notch: preserve Bass & High SFX cleanly, subtract vocal band!
+        val = lpBass * 0.65 + air * 0.60 + (mid - lpVoc * (0.88 * c)) * Math.max(0.18, 1 - 0.75 * c);
       }
 
-      if (speechMask && (cfg.mode === 'cue-cut' || cfg.mode === 'auto' || cfg.mode === 'max')) {
-        const targetD = speechMask[i] ? (1 - 0.38 * c) : 1.0;
-        duck += (targetD - duck) * 0.0025;
+      if (speechMask) {
+        const targetD = speechMask[i] ? 0.025 : 1.0;
+        duck += (targetD - duck) * 0.005;
         val *= duck;
       }
       out[i] = Math.max(-0.98, Math.min(0.98, val * bg));
@@ -24847,7 +24866,7 @@ body.cts-desktop-mode #cueList .cue-card {
     const hasMedia = Array.isArray(parts) && parts.some(p => p && p.inlineData);
     const timeoutMs = hasMedia ? 120000 : 75000;
     const genCfg = { temperature: hasMedia ? 0.2 : 0.3, maxOutputTokens: 16384 };
-    if (/gemini-(3\.8|4)/i.test(model)) genCfg.thinkingConfig = { thinkingLevel: 'LOW' };
+    if (/gemini-(3\.8|4)/i.test(model)) genCfg.thinkingConfig = { thinkingLevel: 'LOW' }; else if (/gemini-2\.5-flash/i.test(model)) genCfg.thinkingConfig = { thinkingBudget: 0 };
 
     const sendReq = async cfg => {
       const bodyObj = { contents: [{ role: 'user', parts }], generationConfig: cfg, safetySettings: SAFETY_NONE };
@@ -25360,9 +25379,9 @@ if (typeof window.addLog !== 'function') {
   ['play','pause','ended'].forEach(ev=>document.addEventListener(ev,syncPB,true));
 
   // Dynamic Key Reserve Pool (1..N keys) + Auto-Refresh Cooldown
-  const kh=new Map(); let actIdx=0,lastUi=0;
+  const kh=new Map(); let actIdx=0,lastUi=0,lastFastM=null;
   const isAutoM=()=>{const m=safeGet('cts_king_key_mode',{mode:'auto'});return !m||m.mode!=='manual';};
-  const calcW=(n,t,au)=>(!au||n<=2)?1:(n<=4?Math.min(t,2):Math.min(t,Math.max(2,Math.min(4,Math.floor(n*0.45)))));
+  const calcW=(n,t,au)=>(!au||n<=1)?1:(n<=3?Math.min(t,Math.max(1,Math.floor(n*0.5))):Math.min(t,Math.max(2,Math.min(8,Math.floor(n*0.5)))));
   const getKS=(k,sc)=>{const s=kh.get(k+'|'+sc)||kh.get(k+'|all');if(!s)return{state:'ok',w:0};if(s.u===Infinity)return{state:'limit',w:9e5};const l=s.u-Date.now();if(l<=0){kh.delete(k+'|'+sc);kh.delete(k+'|all');return{state:'ok',w:0};}if(s.daily)return{state:'limit',w:Math.ceil(l/1000)};return{state:'cool',w:Math.ceil(l/1000)};};
   const markKE=(k,msg,code,sc)=>{const m=String(msg||'');if(code===401||code===403||/API_KEY_INVALID|permission/i.test(m)){kh.set(k+'|all',{u:Infinity});return'auth';}if(/per_?day|per day|requests_per_model_per_day|limit:\s*0|billing|retry in\s+\d+h/i.test(m)){kh.set(k+'|'+sc,{u:Date.now()+216e5,daily:true});return'daily';}const mm=m.match(/retry in\s+(\d+(?:\.\d+)?)s/i);const sec=mm?Math.min(75,Math.max(15,Math.ceil(parseFloat(mm[1]))+2)):35;kh.set(k+'|'+sc,{u:Date.now()+sec*1000});return'rpm';};
   const syncKUI=(prov,tk,note)=>{if(!tk)return;if((prov==='gemini'?settings.geminiKey:settings.openaiKey)!==tk){if(prov==='gemini'){settings.geminiKey=tk;const e=document.getElementById('geminiKey');if(e)e.value=tk;}else{settings.openaiKey=tk;const e=document.getElementById('openaiKey');if(e)e.value=tk;}if(Array.isArray(apiKeyPool)){apiKeyPool.forEach(x=>{if(x.provider===prov)x.active=(x.key===tk);});safeSet('cts_king_key_pool',apiKeyPool);}saveSettings(true);}if(note)['bpStatusBox','cuesStatus','recapStatus'].forEach(id=>{const el=document.getElementById(id);if(el&&el.classList.contains('show'))setBoxStatus(id,'info',note);});if(Date.now()-lastUi>1200){lastUi=Date.now();try{window.renderKeyPool();}catch{}}};
@@ -25373,10 +25392,10 @@ if (typeof window.addLog !== 'function') {
     if(_prPool)_prPool();
     const list=document.getElementById('keyPoolList'); if(!list||!Array.isArray(apiKeyPool))return;
     const items=list.querySelectorAll('.key-pool-item');
-    apiKeyPool.forEach((it,ix)=>{const el=items[ix],mt=el?.querySelector('.key-pool-meta');if(!mt)return;mt.querySelector('.cts57-kb')?.remove();let st={state:'ok',w:0};for(const[ks]of kh)if(ks.startsWith(it.key+'|')){const s=getKS(it.key,ks.split('|').slice(1).join('|'));if(s.state!=='ok'){st=s;break;}}if(st.state!=='ok'){const b=document.createElement('span');b.className='cts57-kb';b.style.cssText='font-size:9.5px;padding:1px 5px;border-radius:4px;background:#3b1019;color:#fca5a5;white-space:nowrap;';b.textContent=st.state==='cool'?('⏳ '+st.w+'s'):'🔴 Limit';mt.appendChild(b);}});
+    const _selM=settings.geminiModel||'gemini-4-hydrogen',_chkMs=[_selM,'gemini-3.8-flash','gemini-3.6-flash','gemini-2.5-flash','gemini-4-argon'].filter((m,i,a)=>m&&a.indexOf(m)===i);apiKeyPool.forEach((it,ix)=>{const el=items[ix],mt=el?.querySelector('.key-pool-meta');if(!mt)return;mt.querySelector('.cts57-kb')?.remove();if(it.provider!=='gemini'){const s=getKS(it.key,'gen');if(s.state!=='ok'){const b=document.createElement('span');b.className='cts57-kb';b.style.cssText='font-size:9.5px;padding:1px 5px;border-radius:4px;background:#3b1019;color:#fca5a5;white-space:nowrap;';b.textContent=s.state==='cool'?('⏳ '+s.w+'s'):'🔴 Limit';mt.appendChild(b);}return;}const sAll=getKS(it.key,'all');let txt='',bg='#3b1019',fg='#fca5a5';if(sAll.state==='limit'){txt='🔴 Limit';}else{const s0=getKS(it.key,'gen|'+_selM);if(s0.state==='cool'){txt='⏳ '+s0.w+'s';}else if(s0.state==='limit'){const okM=_chkMs.some(m=>getKS(it.key,'gen|'+m).state==='ok');if(okM){txt='⚡ Auto';bg='rgba(16,185,129,0.18)';fg='#6ee7b7';}else{let cw=Infinity;for(const m of _chkMs){const sm=getKS(it.key,'gen|'+m);if(sm.state==='cool')cw=Math.min(cw,sm.w);}txt=isFinite(cw)?('⏳ '+cw+'s'):'🔴 Limit';}}}if(txt){const b=document.createElement('span');b.className='cts57-kb';b.style.cssText='font-size:9.5px;padding:1px 5px;border-radius:4px;background:'+bg+';color:'+fg+';white-space:nowrap;';b.textContent=txt;mt.appendChild(b);}});
   };
   const _prRst=window.resetAllKeyLimits;
-  window.resetAllKeyLimits=function(){kh.clear();actIdx=0;if(_prRst)_prRst();else{try{window.renderKeyPool();}catch{}toast('♻️ Reset Limits!');}};
+  window.resetAllKeyLimits=function(){kh.clear();actIdx=0;lastFastM=null;if(_prRst)_prRst();else{try{window.renderKeyPool();}catch{}toast('♻️ Reset Limits!');}};
 
   const pickKeys=(all,wId,sc)=>{if(!isAutoM())return[settings.geminiKey||all[0]].filter(Boolean);const b=(actIdx+(wId||0))%all.length;return all.slice(b).concat(all.slice(0,b)).filter(k=>getKS(k,sc).state==='ok');};
 
@@ -25387,21 +25406,22 @@ if (typeof window.addLog !== 'function') {
     const au=isAutoM();
     if(prov==='gemini'){
       const hm=Array.isArray(extra)&&extra.length>0,sel=settings.geminiModel||'gemini-4-hydrogen',lk=Boolean(settings.lockModel&&document.getElementById('lockGeminiModelChk')?.checked);
-      const ms=[sel,'gemini-4-hydrogen','gemini-3.8-flash','gemini-3.6-flash','gemini-2.5-flash','gemini-4-argon','gemini-3.5-flash-lite','gemini-3.1-flash-lite'].filter((m,i,a)=>m&&a.indexOf(m)===i);
+      const _baseMs=[sel,'gemini-4-hydrogen','gemini-3.8-flash','gemini-3.6-flash','gemini-2.5-flash','gemini-4-argon','gemini-3.5-flash-lite','gemini-3.1-flash-lite'];
+      const ms=(lastFastM&&lastFastM!==sel&&all.every(k=>getKS(k,'gen|'+sel).state==='limit')?[sel,lastFastM,..._baseMs]:_baseMs).filter((m,i,a)=>m&&a.indexOf(m)===i);
       const parts=extra?[...extra,{text:user}]:[{text:user}]; let lastErr=null;
       for(let r=0;r<(au?4:1);r++){
-        let minW=Infinity;
+        let minW=Infinity,sel503=false;
         for(const m of ms){
-          if(lk&&m!==sel&&(!au||!all.every(k=>getKS(k,'gen|'+sel).state==='limit')))break;
-          if(lk&&au&&m!==sel&&wId===0)['bpStatusBox','cuesStatus'].forEach(id=>{const el=document.getElementById(id);if(el&&el.classList.contains('show'))setBoxStatus(id,'info','🔄 '+sel+' អស់ Quota ថ្ងៃនេះ → ប្ដូរទៅ '+m);});
-          const sc='gen|'+m,qk=pickKeys(all,wId,sc);
+          if(lk&&m!==sel&&(!au||(!sel503&&!all.every(k=>getKS(k,'gen|'+sel).state==='limit'))))break;
+          if(lk&&au&&m!==sel&&wId===0)['bpStatusBox','cuesStatus'].forEach(id=>{const el=document.getElementById(id);if(el&&el.classList.contains('show'))setBoxStatus(id,'info','🔄 '+sel+' ជាប់/អស់ Quota → ប្ដូរទៅ '+m);});
+          const sc='gen|'+m,qk=pickKeys(all,wId,sc);let mErr=0;
           if(!qk.length){for(const k of all){const s=getKS(k,sc);if(s.state==='cool')minW=Math.min(minW,s.w*1000);}continue;}
           for(const k of qk){
             if(sig?.aborted)throw new DOMException('Aborted','AbortError');
             const kn=all.indexOf(k)+1; if(au&&wId===0&&k!==settings.geminiKey)syncKUI('gemini',k,'');
             const tc=new AbortController();let to=false;const onA=()=>tc.abort();if(sig)sig.addEventListener('abort',onA,{once:true});
-            const tm=setTimeout(()=>{to=true;tc.abort();},hm?65000:30000);
-            try{return await window.callGeminiParts(k,m,sys,parts,tc.signal);}
+            const tm=setTimeout(()=>{to=true;tc.abort();},hm?42000:24000);
+            try{const _r57=await window.callGeminiParts(k,m,sys,parts,tc.signal);lastFastM=m;return _r57;}
             catch(e){
               lastErr=e; if(to&&(!sig||!sig.aborted)){const te=new Error('Timeout');te.status=504;lastErr=te;}
               if(sig?.aborted)throw new DOMException('Aborted','AbortError');
@@ -25413,7 +25433,7 @@ if (typeof window.addLog !== 'function') {
                 if(nx)syncKUI('gemini',nx,'🔄 Key #'+kn+' ('+(rs==='rpm'?'Cooldown':'Limit')+') → Key បម្រុង #'+(all.indexOf(nx)+1));
                 if(!au)throw new Error('Key #'+kn+' ដល់កំណត់!'); continue;
               }
-              if([500,502,503,504].includes(lastErr.status)||(!lastErr.status&&/fetch|network|load failed/i.test(msg))){minW=Math.min(minW,4000);if(lastErr.status===503&&ms.length>1)break;continue;} throw lastErr;
+              if([500,502,503,504].includes(lastErr.status)||(!lastErr.status&&/fetch|network|load failed/i.test(msg))){minW=Math.min(minW,4000);if(lastErr.status===503&&m===sel)sel503=true;if((lastErr.status===503||++mErr>=2)&&ms.length>1)break;continue;} throw lastErr;
             }finally{clearTimeout(tm);if(sig)sig.removeEventListener('abort',onA);}
           }
         }
@@ -25539,7 +25559,7 @@ if (typeof window.addLog !== 'function') {
       const dur=lPr.vSamples.reduce((m,s)=>Math.max(m,(s.cts+s.duration)/s.timescale),0)||600;
       const ab=await extAud57(rf,lPr,ws%dur,Math.min(dur,(ws%dur)+(we-ws)),sharedAudioCtx);if(!ab)return;
       const c0=ab.getChannelData(0),c1=ab.numberOfChannels>1?ab.getChannelData(1):null,bSr=ab.sampleRate*(cp||1),vr=safeGet('cts_king_vr_cfg',{})||{},dk=(Array.isArray(list)&&list.some(c=>c.audioUrl))?list:null,bgF=vr.enabled?Math.max(0,Math.min(1.5,(vr.bgGainPct??100)/100)):1.0;
-      for(let i=0;i<mono.length;i++){const tA=ws+i/oSr,ix=Math.min(c0.length-1,Math.floor((tA-ws)*bSr));if(ix>=0){let v=c1?(c0[ix]+c1[ix])*0.5:c0[ix];v*=(dk&&dk.some(c=>c.audioUrl&&tA>=c.start-0.05&&tA<=c.end+0.08))?0.025:bgF;mono[i]+=v*vv;}}
+      for(let i=0;i<mono.length;i++){const tA=ws+i/oSr,fx=(tA-ws)*bSr;if(fx>=0){const i0=Math.min(c0.length-1,fx|0),i1=Math.min(c0.length-1,i0+1),fr=fx-(fx|0),s0=c1?(c0[i0]+c1[i0])*0.5:c0[i0],s1=c1?(c0[i1]+c1[i1])*0.5:c0[i1];let v=s0+(s1-s0)*fr;v*=(dk&&dk.some(c=>c.audioUrl&&tA>=c.start-0.05&&tA<=c.end+0.08))?0.025:(vr.enabled?Math.max(0,Math.min(1.5,(vr.bgGainPct??100)/100)):1.0);mono[i]+=v*vv;}}
     }catch{}
   };
 
