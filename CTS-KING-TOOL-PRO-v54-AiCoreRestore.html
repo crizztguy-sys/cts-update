@@ -255,7 +255,7 @@
             <path d="M22 86 Q60 95 98 86 L94 102 Q60 110 26 102 Z" fill="url(#goldRing)" stroke="#450a0a" stroke-width="1.5"/><text x="60" y="99" text-anchor="middle" font-family="Inter, sans-serif" font-weight="900" font-size="11.5" fill="#450a0a">KING PRO</text>
           </svg>
         </div>
-        <div class="brand-title"><div class="cts-brand-row"><span class="main-name">CTS KING TOOL</span><span class="cts-pro-pill" data-no-i18n="1">★ PRO</span><span id="ctsVerBadge" class="cts-ver-pill" data-no-i18n="1">v6.4</span></div><small id="vidHeaderStatus">AI 10-Lang Story & Dub</small></div>
+        <div class="brand-title"><div class="cts-brand-row"><span class="main-name">CTS KING TOOL</span><span class="cts-pro-pill" data-no-i18n="1">★ PRO</span><span id="ctsVerBadge" class="cts-ver-pill" data-no-i18n="1">v6.5</span></div><small id="vidHeaderStatus">AI 10-Lang Story & Dub</small></div>
       </div>
       <div class="header-actions">
         <span class="ai-badge" id="engineBadge" onclick="switchTab('settings')">⚙️ AI</span>
@@ -13950,7 +13950,7 @@
     }
 
     async function encodeAudioPart(audioEncoder, aacCfg, partStart, partEnd) {
-      const sr = aacCfg.sampleRate, ch = aacCfg.numberOfChannels, winSec = 15, chunkF = 4096;
+      const sr = aacCfg.sampleRate, ch = aacCfg.numberOfChannels, winSec = 30, chunkF = 4096;
       for (let ws = partStart; ws < partEnd; ws += winSec) {
         if (aborted || audioEncoder.state === 'closed') break;
         const we = Math.min(partEnd, ws + winSec), mono = new Float32Array(await reqAudioFromMain(ws, we)), totF = mono.length;
@@ -14054,10 +14054,32 @@
 
       let currentPart = 0, partStart = 0, partEnd = Math.min(renderDur, partLen);
       let target = null, muxer = null, videoEncoder = null, audioEncoder = null, vErr = null, aErr = null;
+      let opfsA = null, opfsF = null;
+      const expRunId = Date.now();
+      try {
+        if (navigator.storage?.getDirectory) {
+          const r = await navigator.storage.getDirectory();
+          for await (const [nm] of r.entries()) {
+            if (nm.startsWith('cts_exp_')) await r.removeEntry(nm).catch(() => {});
+          }
+        }
+      } catch {}
 
-      const openPart = pi => {
+      const openPart = async pi => {
         partStart = pi * partLen; partEnd = Math.min(renderDur, (pi + 1) * partLen);
-        target = new Mp4Muxer.ArrayBufferTarget();
+        opfsA = null; opfsF = null;
+        try {
+          if (navigator.storage?.getDirectory && typeof Mp4Muxer.StreamTarget === 'function') {
+            const r = await navigator.storage.getDirectory();
+            opfsF = await r.getFileHandle('cts_exp_' + expRunId + '_' + pi + '.mp4', { create: true });
+            if (opfsF.createSyncAccessHandle) {
+              opfsA = await opfsF.createSyncAccessHandle();
+              opfsA.truncate(0);
+              target = new Mp4Muxer.StreamTarget({ onData: (d, p) => opfsA.write(d, { at: p }), chunked: true, chunkSize: 2 * 1024 * 1024 });
+            }
+          }
+        } catch { opfsA = null; opfsF = null; }
+        if (!opfsA) target = new Mp4Muxer.ArrayBufferTarget();
         const opts = { target, video: { codec: 'avc', width: w, height: h }, fastStart: false, firstTimestampBehavior: 'offset' };
         if (aacCfg) opts.audio = { codec: 'aac', numberOfChannels: aacCfg.numberOfChannels, sampleRate: aacCfg.sampleRate };
         muxer = new Mp4Muxer.Muxer(opts); vErr = null; aErr = null;
@@ -14069,18 +14091,34 @@
 
       const closePart = async pi => {
         if (!muxer) return;
+        try { if (videoEncoder && videoEncoder.state !== 'closed') { await videoEncoder.flush(); videoEncoder.close(); } } catch {}
         if (!aborted && audioEncoder && !aErr) {
           self.postMessage({ type: 'progText', text: '🔊 កំពុងភ្ជាប់សំឡេង MP4...' });
           await encodeAudioPart(audioEncoder, aacCfg, partStart, partEnd);
           if (!aErr && audioEncoder.state !== 'closed') { try { await audioEncoder.flush(); } catch {} }
           try { if (audioEncoder.state !== 'closed') audioEncoder.close(); } catch {}
+        } else {
+          try { if (audioEncoder && audioEncoder.state !== 'closed') audioEncoder.close(); } catch {}
         }
-        try { if (videoEncoder.state !== 'closed') { await videoEncoder.flush(); videoEncoder.close(); } } catch {}
         muxer.finalize();
-        if(!aborted){if(opfsA&&opfsF){try{opfsA.flush();opfsA.close();}catch{}const f=await opfsF.getFile();target=null;muxer=null;opfsA=null;opfsF=null;self.postMessage({type:'partDone',pIdx:pi,numParts,partDur:partEnd-partStart,file:f});}else{const ab=target.buffer;target=null;muxer=null;self.postMessage({type:'partDone',pIdx:pi,numParts,partDur:partEnd-partStart,buffer:ab},[ab]);}}else if(opfsA)try{opfsA.close();}catch{}
+        if (!aborted) {
+          if (opfsA && opfsF) {
+            try { opfsA.flush(); opfsA.close(); } catch {}
+            const f = await opfsF.getFile();
+            target = null; muxer = null; opfsA = null; opfsF = null;
+            self.postMessage({ type: 'partDone', pIdx: pi, numParts, partDur: partEnd - partStart, file: f });
+          } else {
+            const ab = target.buffer;
+            target = null; muxer = null;
+            self.postMessage({ type: 'partDone', pIdx: pi, numParts, partDur: partEnd - partStart, buffer: ab }, [ab]);
+          }
+        } else {
+          if (opfsA) try { opfsA.close(); } catch {}
+          opfsA = null; opfsF = null; target = null; muxer = null;
+        }
       };
 
-      openPart(0);
+      await openPart(0);
       const decodedFrames = [];
       let dErr = null, feedDone = false, decodedIdx = 0, encodedInPart = 0, totalEncoded = 0, partBaseTsUs = null, prevTs = -1;
       const decoder = new VideoDecoder({ output: frame => { decodedFrames.push(frame); }, error: e => { dErr = e; } });
@@ -14100,7 +14138,7 @@
               if (s.offset < winStart || s.offset + s.size > winEnd) break;
               while ((decoder.decodeQueueSize >= 8 || decodedFrames.length >= 4) && !aborted && !dErr && !vErr) await fastYield();
               if (aborted || dErr || vErr) break;
-              const tsUs = loopOffsetUs + Math.round((s.cts / s.timescale) * 1e6);
+              const ctsVal = Number.isFinite(s.cts) ? s.cts : s.dts; const tsUs = loopOffsetUs + Math.round((ctsVal / s.timescale) * 1e6);
               if (tsUs / 1e6 >= renderDur + 0.5) { i = samples.length; break; }
               decoder.decode(new EncodedVideoChunk({ type: s.is_sync ? 'key' : 'delta', timestamp: tsUs, duration: Math.max(1000, Math.round((s.duration / s.timescale) * 1e6)), data: new Uint8Array(buf, s.offset - winStart, s.size) }));
               i++;
@@ -14119,7 +14157,7 @@
         const rawUs = frame.timestamp, tSec = Math.max(0, rawUs / 1e6), curIdx = decodedIdx++;
         if (tSec >= renderDur) { frame.close(); continue; }
         if (tSec >= partEnd && currentPart + 1 < numParts) {
-          await closePart(currentPart); currentPart++; openPart(currentPart);
+          await closePart(currentPart); currentPart++; await openPart(currentPart);
           encodedInPart = 0; partBaseTsUs = null; prevTs = -1;
         }
         if (tSec < partStart || (curIdx % dropFactor !== 0)) { frame.close(); continue; }
@@ -14320,6 +14358,7 @@
     const worker = new Worker(workerUrl);
     activeWorker16 = worker;
 
+    const expCueCache = new Map();
     const mixWin = async (ws, we) => {
       const sr = aacCfg.sampleRate, totF = Math.max(1, Math.round((we - ws) * sr)), mono = new Float32Array(totF);
       const crPitch = pro.crAudioPitch || 1.0;
@@ -14346,7 +14385,7 @@
         for (let i = sI; i <= eI; i++) speechMask[i] = 1;
         if (!c.audioUrl) continue;
         try {
-          const b = await decodeUrlToAudioBuffer(c.audioUrl, sharedAudioCtx);
+          let b = expCueCache.get(c.audioUrl); if (!b) { b = await decodeUrlToAudioBuffer(c.audioUrl, sharedAudioCtx); if (b) { if (expCueCache.size >= 24) expCueCache.delete(expCueCache.keys().next().value); expCueCache.set(c.audioUrl, b); } }
           if (!b) continue;
           const c0 = b.getChannelData(0), bSr = b.sampleRate;
           for (let i = 0; i < totF; i++) {
@@ -14415,6 +14454,7 @@
       });
 
       try { worker.terminate(); } catch {}
+      expCueCache.clear();
       URL.revokeObjectURL(workerUrl);
       activeWorker16 = null;
 
