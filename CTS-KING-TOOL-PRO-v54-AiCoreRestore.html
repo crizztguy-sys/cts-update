@@ -255,7 +255,7 @@
             <path d="M22 86 Q60 95 98 86 L94 102 Q60 110 26 102 Z" fill="url(#goldRing)" stroke="#450a0a" stroke-width="1.5"/><text x="60" y="99" text-anchor="middle" font-family="Inter, sans-serif" font-weight="900" font-size="11.5" fill="#450a0a">KING PRO</text>
           </svg>
         </div>
-        <div class="brand-title"><div class="cts-brand-row"><span class="main-name">CTS KING TOOL</span><span class="cts-pro-pill" data-no-i18n="1">★ PRO</span><span id="ctsVerBadge" class="cts-ver-pill" data-no-i18n="1">v6.3</span></div><small id="vidHeaderStatus">AI 10-Lang Story & Dub</small></div>
+        <div class="brand-title"><div class="cts-brand-row"><span class="main-name">CTS KING TOOL</span><span class="cts-pro-pill" data-no-i18n="1">★ PRO</span><span id="ctsVerBadge" class="cts-ver-pill" data-no-i18n="1">v6.4</span></div><small id="vidHeaderStatus">AI 10-Lang Story & Dub</small></div>
       </div>
       <div class="header-actions">
         <span class="ai-badge" id="engineBadge" onclick="switchTab('settings')">⚙️ AI</span>
@@ -25371,7 +25371,7 @@ if (typeof window.addLog !== 'function') {
 <script id="cts-addon-57-pro-engine">
 (function(){
   const PROJ_DB='cts_big_project_db',PROJ_STORE='parts',SPLIT_DB='cts_big_split_db',SPLIT_STORE='split_parts';
-  const CLOUD_URL='https://cts-voice.onrender.com',CLOUD_SEC='CTS-KING-PRO-2026';
+  const CLOUD_URL='https://cts-voice.onrender.com',CLOUD_POOL=['https://cts-voice.onrender.com','https://cts-voice-2.onrender.com','https://cts-voice3.onrender.com','https://cts-voice4.onrender.com','https://cts-voice5.onrender.com'],CLOUD_SEC='CTS-KING-PRO-2026';
   const stEl=document.createElement('style');
   stEl.textContent='body.cts-vid-playing .btn,body.cts-vid-playing input,body.cts-vid-playing select,body.cts-vid-playing textarea,body.cts-vid-playing .panel-card,body.cts-vid-playing .cue-card,body.cts-vid-playing .ai-badge,body.cts-vid-playing .nav-btn.active::before{animation-play-state:paused!important;}';
   document.head.appendChild(stEl);
@@ -25448,24 +25448,32 @@ if (typeof window.addLog !== 'function') {
   window.callAI=(s,u,g,e)=>window.__ctsCallAIWorker57(s,u,g,e,0);
 
   // Cloud Edge-TTS Primary + Gemini TTS Steady Fallback
-  let woke=false,wokePr=null;
+  let woke=false,wokePr=null,cloudIdx=0;
   async function synthCloud(txt,role,tgt,sig){
     const V={km:{p:'km-KH-PisethNeural',s:'km-KH-SreymomNeural'},en:{p:'en-US-AndrewNeural',s:'en-US-AvaNeural'},'zh-CN':{p:'zh-CN-YunxiNeural',s:'zh-CN-XiaoxiaoNeural'},th:{p:'th-TH-NiwatNeural',s:'th-TH-PremwadeeNeural'},vi:{p:'vi-VN-NamMinhNeural',s:'vi-VN-HoaiMyNeural'},ja:{p:'ja-JP-KeitaNeural',s:'ja-JP-NanamiNeural'},ko:{p:'ko-KR-InJoonNeural',s:'ko-KR-SunHiNeural'},fr:{p:'fr-FR-HenriNeural',s:'fr-FR-DeniseNeural'},es:{p:'es-ES-AlvaroNeural',s:'es-ES-ElviraNeural'},id:{p:'id-ID-ArdiNeural',s:'id-ID-GadisNeural'}};
     const vm=V[tgt]||V.km, vid=role==='sreymom'?vm.s:vm.p, tc=safeGet('cts_king_tts_cfg',{})||{}, br=Boolean(window.CtsBridge);
     const st=String(txt||'').replace(/[\r\n]+/g,' ').replace(/[«»「」『』【】\[\]()*"']/g,' ').replace(/\.{2,}/g,' ').replace(/\s+/g,' ').trim()||String(txt||'').trim();
     if(!st)throw new Error('Empty TTS');
-    let url=String(tc.edgeUrl||'').trim();
-    if(!url||/127\.0\.0\.1:5050|localhost:5050/i.test(url))url=br?'https://cts-cloud-voice.internal/tts':(CLOUD_URL+'/tts');
-    else if(/cts-cloud-voice\.internal/i.test(url)&&!br)url=CLOUD_URL+'/tts';
+    const rawU=String(tc.edgeUrl||'').trim();
+    const isPool=!rawU||/127\.0\.0\.1:5050|localhost:5050|cts-cloud-voice\.internal|cts-voice[\w-]*\.onrender\.com/i.test(rawU);
     if(!woke){
-      if(!wokePr)wokePr=(async()=>{const wu=br?'https://cts-cloud-voice.internal/health':(CLOUD_URL+'/');for(let wk=0;wk<8;wk++){try{const wr=await ctsFetchTimeout(wu,{method:'GET',headers:{'X-CTS-App':CLOUD_SEC}},8000,sig);if(wr.ok){woke=true;return;}}catch{}await sleepAbortable(2000,sig);}woke=true;})().finally(()=>{wokePr=null;});
+      if(!wokePr)wokePr=(async()=>{const wuList=isPool?CLOUD_POOL.map((u,ix)=>(br&&ix===0?'https://cts-cloud-voice.internal/health':(u+'/'))):[rawU.replace(/\/tts.*$/,'/')];await Promise.allSettled(wuList.map(wu=>ctsFetchTimeout(wu,{method:'GET',headers:{'X-CTS-App':CLOUD_SEC}},8000,sig).catch(()=>{})));woke=true;})().finally(()=>{wokePr=null;});
       await wokePr;
     }
-    const hdrs={'Content-Type':'application/json'};if(/cts-voice\.onrender\.com/i.test(url))hdrs['X-CTS-App']=CLOUD_SEC;
-    const body=/\/audio\/speech/i.test(url)?{model:'tts-1',input:st,voice:vid,response_format:'mp3'}:{text:st,voice:vid};
-    const r=await ctsFetchTimeout(url,{method:'POST',headers:hdrs,body:JSON.stringify(body)},45000,sig);
-    if(!r.ok)throw new Error('Cloud Voice HTTP '+r.status);
-    const b=await r.blob();if(!b||b.size<120)throw new Error('Empty audio');return b;
+    const cands=isPool?Array.from({length:CLOUD_POOL.length},(_,k)=>{const base=CLOUD_POOL[(cloudIdx+k)%CLOUD_POOL.length];return(br&&base===CLOUD_URL)?'https://cts-cloud-voice.internal/tts':(base+'/tts');}):[rawU];
+    if(isPool)cloudIdx=(cloudIdx+1)%CLOUD_POOL.length;
+    let lastE=null;
+    for(const url of cands){
+      try{
+        const hdrs={'Content-Type':'application/json'};if(/onrender\.com|cts-cloud-voice\.internal/i.test(url))hdrs['X-CTS-App']=CLOUD_SEC;
+        const body=/\/audio\/speech/i.test(url)?{model:'tts-1',input:st,voice:vid,response_format:'mp3'}:{text:st,voice:vid};
+        const r=await ctsFetchTimeout(url,{method:'POST',headers:hdrs,body:JSON.stringify(body)},32000,sig);
+        if(!r.ok)throw new Error('Cloud Voice HTTP '+r.status);
+        const b=await r.blob();if(!b||b.size<120)throw new Error('Empty audio');
+        return b;
+      }catch(e){if(e.name==='AbortError')throw e;lastE=e;}
+    }
+    throw lastE||new Error('Cloud Voice Unavailable');
   }
 
   window.generateGeminiTtsBlob=async function(txt,role,sig,wId=0){
@@ -25645,7 +25653,7 @@ if (typeof window.addLog !== 'function') {
       return await window.generateGeminiTtsBlob(tx,rl,sig,w);
     };
     const blobs=new Array(pCues.length).fill(null);let dn=0,cur=0;
-    const conc=eng==='cloud_edge'?2:calcW(getProviderKeys('gemini').length,pCues.length,isAutoM());
+    const conc=eng==='cloud_edge'?6:calcW(getProviderKeys('gemini').length,pCues.length,isAutoM());
     const run1=async(ix,w)=>{const c=pCues[ix],tx=(c.km||c.src||'').trim();if(!tx)return false;const ns=ix<pCues.length-1?pCues[ix+1].start:9e5,ms=Math.max(0.38,ns-c.start-0.03),tg=Math.max(0.38,Math.min(ms,c.end-c.start+0.25));for(let a=0;a<3;a++){try{const rb=await s1(tx,c.voice,w+a),ab=await ctx.decodeAudioData(await rb.arrayBuffer()),tgNat=Math.max(tg,Math.min(ms-0.02,ab.duration/1.32)),rp=trimFitStrict(ab,tgNat,ms,pcm16ToWavBytes);if(rp){const ra=await ctx.decodeAudioData(await rp.slice(0).arrayBuffer());c.end=+Math.min(ns-0.03,Math.max(c.start+0.35,c.start+ra.duration)).toFixed(2);blobs[ix]=rp;return true;}}catch(e){if(e.name==='AbortError')throw e;await sleepAbortable(600,sig);}}return false;};
     await Promise.all(Array.from({length:Math.min(conc,Math.max(1,pCues.length))},async(_,w)=>{while(cur<pCues.length&&!sig.aborted){const ix=cur++;await run1(ix,w);dn++;if(onP)onP(dn,pCues.length);}}));
     for(let ix=0;ix<pCues.length&&!sig.aborted;ix++)if(!blobs[ix]&&(pCues[ix].km||pCues[ix].src||'').trim()){await sleepAbortable(450,sig);await run1(ix,0);}
