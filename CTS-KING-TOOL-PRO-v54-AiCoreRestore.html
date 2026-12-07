@@ -26348,9 +26348,7 @@ if (typeof window.addLog !== 'function') {
     const el = g(id);
     if (!el || v === undefined || v === null) return;
     el.value = v;
-    if (fireEvt) {
-      el.dispatchEvent(new Event(fireEvt, { bubbles: true }));
-    }
+    if (fireEvt) el.dispatchEvent(new Event(fireEvt, { bubbles: true }));
   }
   function setChk(id, v){
     const el = g(id);
@@ -26362,7 +26360,6 @@ if (typeof window.addLog !== 'function') {
     if (!rec || !rec.data) return;
     const d = rec.data;
 
-    // 1. Storage configs (excluding API keys, cues, license)
     if (d.proToggles) sSet('cts_king_pro_toggles', d.proToggles);
     if (d.proXY) sSet('cts_king_pro_xy', d.proXY);
     if (d.vidLock) sSet('cts_king_vid_lock', d.vidLock);
@@ -26387,7 +26384,6 @@ if (typeof window.addLog !== 'function') {
       sSet('cts_proflow_v46_cfg', next46);
     }
 
-    // 2. Pro Design (mutate window.__ctsPro in place to keep closure reference!)
     if (d.proDesign) {
       sSet('cts_king_pro_design', d.proDesign);
       if (window.__ctsPro && typeof window.__ctsPro === 'object') {
@@ -26430,13 +26426,11 @@ if (typeof window.addLog !== 'function') {
       try { if (typeof window.__ctsSavePro === 'function') window.__ctsSavePro(); } catch {}
     }
 
-    // 3. Logo PNG
     if (d.customLogo && typeof d.customLogo === 'string') {
       sSet('cts_king_logo', d.customLogo);
       try { if (typeof applyCustomLogo === 'function') applyCustomLogo(d.customLogo); } catch {}
     }
 
-    // 4. DOM Controls & Live Preview
     const m = d.dom || {};
     if (m.ratio && typeof setRatio === 'function') { try { setRatio(m.ratio); } catch {} }
 
@@ -26491,7 +26485,6 @@ if (typeof window.addLog !== 'function') {
     if (m.subStyleSelect !== null) setVal('subStyleSelect', m.subStyleSelect, 'change');
     if (m.subBgAlpha !== null) setVal('subBgAlphaRange', m.subBgAlpha, 'input');
 
-    // 5. Translate & Voice opts
     if (d.opts) {
       if (d.opts.lang && typeof syncLangChoice === 'function') { try { syncLangChoice('src', d.opts.lang); } catch {} }
       if (d.opts.tgtLang && typeof syncLangChoice === 'function') { try { syncLangChoice('tgt', d.opts.tgtLang); } catch {} }
@@ -26502,7 +26495,6 @@ if (typeof window.addLog !== 'function') {
       setVal('optGlossary', d.opts.glossary);
     }
 
-    // 6. Vocal Cut UI sync if visible
     if (d.vrCfg) {
       const vc = d.vrCfg;
       setChk('vrEnabledChk', vc.enabled); setChk('bpVrEnabledChk', vc.enabled);
@@ -26512,7 +26504,6 @@ if (typeof window.addLog !== 'function') {
       setVal('vrBgGainRng', vc.bgGainPct); setVal('vrDubVolRng', vc.dubVolPct);
     }
 
-    // 7. Export Modal fields
     if (d.exp) {
       const ex = d.exp;
       setVal('expQuality', ex.expQuality);
@@ -26532,7 +26523,6 @@ if (typeof window.addLog !== 'function') {
       setChk('expIncSponsor', ex.expIncSponsor);
     }
 
-    // 8. Re-apply Pro Preview transforms & widget toggle visuals
     try { if (typeof window.__ctsApplyPro === 'function') window.__ctsApplyPro(); } catch {}
     if (d.widgetMap) {
       document.querySelectorAll('[data-wen]').forEach(chk => {
@@ -26564,12 +26554,11 @@ if (typeof window.addLog !== 'function') {
     return tags;
   }
 
-  // Inject Styles
   if (!g('cts76-preset-style')) {
     const st = document.createElement('style');
     st.id = 'cts76-preset-style';
     st.textContent = `
-      .cts76-bar{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:6px 8px;border-radius:10px;background:linear-gradient(135deg,rgba(30,41,59,0.88),rgba(88,28,135,0.28));border:1px solid rgba(251,191,36,0.42);margin-bottom:8px;font-size:11.5px;}
+      .cts76-bar{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:6px 8px;border-radius:10px;background:linear-gradient(135deg,rgba(30,41,59,0.92),rgba(88,28,135,0.34));border:1px solid rgba(251,191,36,0.48);margin:4px 0 8px;font-size:11.5px;}
       .cts76-bar select{flex:1;min-width:120px;background:#0f172a;color:#fef08a;border:1px solid rgba(251,191,36,0.4);border-radius:7px;padding:4px 7px;font-size:11px;font-weight:700;}
       .cts76-modal-bg{position:fixed;inset:0;z-index:99995;background:rgba(0,0,0,0.78);display:none;align-items:center;justify-content:center;padding:12px;backdrop-filter:blur(4px);}
       .cts76-modal-bg.open{display:flex;}
@@ -26584,7 +26573,6 @@ if (typeof window.addLog !== 'function') {
     document.head.appendChild(st);
   }
 
-  // Ensure Modals
   function ensureModals(){
     if (!g('cts76PresetModal')) {
       const m = document.createElement('div');
@@ -26823,17 +26811,17 @@ if (typeof window.addLog !== 'function') {
     g('cts76BatchAskModal').classList.add('open');
   }
 
-  function makeBarHtml(){
-    return `
+  function createBarEl(){
+    const bar = document.createElement('div');
+    bar.className = 'cts76-bar';
+    bar.setAttribute('data-no-i18n', '1');
+    bar.innerHTML = `
       <span style="font-weight:800;color:#fde68a;">⭐ Preset:</span>
       <select class="cts76-sel"><option value="">-- ជ្រើស Preset --</option></select>
       <button type="button" class="btn btn-sm btn-green cts76-use" style="font-size:10.5px;">ប្រើ</button>
       <button type="button" class="btn btn-sm btn-gold cts76-save" style="font-size:10.5px;">💾 Save</button>
       <button type="button" class="btn btn-sm cts76-mgr" style="font-size:10.5px;">⚙️</button>
     `;
-  }
-
-  function bindBarEvents(bar){
     bar.querySelector('.cts76-use').onclick = async () => {
       const sel = bar.querySelector('.cts76-sel');
       if (!sel.value) return notify('⚠️ សូមជ្រើសឈ្មោះ Preset ជាមុន!');
@@ -26842,6 +26830,7 @@ if (typeof window.addLog !== 'function') {
     };
     bar.querySelector('.cts76-save').onclick = () => quickSavePrompt();
     bar.querySelector('.cts76-mgr').onclick = () => openPresetModal();
+    return bar;
   }
 
   async function syncAllBars(){
@@ -26861,46 +26850,59 @@ if (typeof window.addLog !== 'function') {
   }
 
   function mountPresetUI(){
-    // 1. Preview Strip quick button
-    const pvStrip = g('ctsPf46PvStrip') || g('ctsTouchLayerBar');
-    if (pvStrip && !g('cts76PvBtn')) {
-      const b = document.createElement('button');
-      b.type = 'button'; b.id = 'cts76PvBtn'; b.className = 'btn btn-sm btn-gold';
-      b.style.cssText = 'font-size:10.5px;font-weight:800;';
-      b.setAttribute('data-no-i18n', '1');
-      b.textContent = '⭐ Preset';
-      b.onclick = openPresetModal;
-      pvStrip.appendChild(b);
+    let changed = false;
+
+    // 1. Preview Strip quick button (ONLY inside #ctsPf46PvStrip!)
+    const pvStrip = g('ctsPf46PvStrip');
+    if (pvStrip) {
+      let b = g('cts76PvBtn');
+      if (!b) {
+        b = document.createElement('button');
+        b.type = 'button'; b.id = 'cts76PvBtn'; b.className = 'btn btn-sm btn-gold';
+        b.style.cssText = 'font-size:10.5px;font-weight:800;';
+        b.setAttribute('data-no-i18n', '1');
+        b.textContent = '⭐ Preset';
+        b.onclick = openPresetModal;
+        changed = true;
+      }
+      if (b.parentElement !== pvStrip) { pvStrip.appendChild(b); changed = true; }
     }
 
-    // 2. Tabs: Edit Video (tab-design), Video AI (tab-cues), Translate/Recap (tab-recap)
-    ['tab-design', 'tab-cues', 'tab-recap'].forEach(tid => {
+    // 2. Edit Video ProFlow Slot (#ctsV48EditSlot)
+    const editSlot = g('ctsV48EditSlot');
+    if (editSlot && !editSlot.querySelector('.cts76-bar')) {
+      const bar = createBarEl();
+      const addBar = editSlot.querySelector('.cts-add-bar');
+      if (addBar) addBar.insertAdjacentElement('afterend', bar);
+      else editSlot.prepend(bar);
+      changed = true;
+    }
+
+    // 3. Translate / Video AI tabs (#tab-cues, #tab-recap) + fallback #tab-design if no #ctsV48EditSlot
+    ['tab-cues', 'tab-recap'].forEach(tid => {
       const tab = g(tid);
       if (tab && !tab.querySelector('.cts76-bar')) {
-        const bar = document.createElement('div');
-        bar.className = 'cts76-bar';
-        bar.setAttribute('data-no-i18n', '1');
-        bar.innerHTML = makeBarHtml();
-        bindBarEvents(bar);
-        tab.prepend(bar);
+        tab.prepend(createBarEl());
+        changed = true;
       }
     });
+    if (!editSlot) {
+      const td = g('tab-design');
+      if (td && !td.querySelector('.cts76-bar')) { td.prepend(createBarEl()); changed = true; }
+    }
 
-    // 3. Export Video Modal
+    // 4. Export Video Modal
     const expCard = g('exportVideoModal')?.querySelector('.modal-card');
     if (expCard && !expCard.querySelector('.cts76-bar')) {
-      const bar = document.createElement('div');
-      bar.className = 'cts76-bar';
+      const bar = createBarEl();
       bar.style.marginTop = '4px';
-      bar.setAttribute('data-no-i18n', '1');
-      bar.innerHTML = makeBarHtml();
-      bindBarEvents(bar);
       const sr = g('startRenderBtn');
       if (sr && sr.parentElement) sr.parentElement.insertAdjacentElement('beforebegin', bar);
       else expCard.appendChild(bar);
+      changed = true;
     }
 
-    // 4. Big Project Batch Export box + Intercept Export All button
+    // 5. Big Project Batch Export box + Intercept Export All button
     const batchBox = g('cts75BatchBox');
     if (batchBox && !g('cts76BatchActLbl')) {
       const row = document.createElement('div');
@@ -26912,6 +26914,7 @@ if (typeof window.addLog !== 'function') {
       `;
       batchBox.insertBefore(row, batchBox.children[1] || null);
       g('cts76BatchMgrBtn').onclick = openPresetModal;
+      changed = true;
     }
 
     const batchBtn = g('cts75BatchAllBtn');
@@ -26923,19 +26926,27 @@ if (typeof window.addLog !== 'function') {
         ev.stopImmediatePropagation();
         openBatchPresetPickerModal(batchBtn);
       }, true);
+      changed = true;
     }
 
-    syncAllBars();
+    if (changed) syncAllBars();
   }
 
   window.__cts76PresetMgr = { openPresetModal, openBatchPresetPickerModal, collectPresetData, applyPresetData, syncAllBars };
   mountPresetUI();
   setTimeout(mountPresetUI, 900);
-  setTimeout(mountPresetUI, 2200);
+  setTimeout(mountPresetUI, 2000);
+  setTimeout(mountPresetUI, 3500);
   setInterval(() => {
-    const b = g('cts75BatchAllBtn');
-    if (b && !b.dataset.cts76Hooked) mountPresetUI();
-  }, 2000);
+    const pv = g('ctsPf46PvStrip');
+    const es = g('ctsV48EditSlot');
+    const bb = g('cts75BatchAllBtn');
+    if ((pv && g('cts76PvBtn')?.parentElement !== pv) ||
+        (es && !es.querySelector('.cts76-bar')) ||
+        (bb && !bb.dataset.cts76Hooked)) {
+      mountPresetUI();
+    }
+  }, 1000);
 })();
 </script>
 </body>
