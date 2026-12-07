@@ -14516,7 +14516,8 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
 
     try {
       const res = await new Promise(resolve => {
-        worker.onmessage = async e => {
+        const pendingPartSaves = [];
+        worker.onmessage = e => {
           const m = e.data;
           if (m.type === 'prog') {
               if (typeof window.__ctsOnBatchProg === 'function') window.__ctsOnBatchProg(m);
@@ -14528,26 +14529,32 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
           } else if (m.type === 'progText') {
             document.getElementById('expProgText').textContent = m.text;
           } else if (m.type === 'reqAudio') {
-            try { const pcmBuf = await mixWin(m.ws, m.we); worker.postMessage({ type: 'resAudio', id: m.id, pcmBuf }, [pcmBuf]); }
-            catch { const em = new Float32Array(Math.max(1, Math.round((m.we - m.ws) * aacCfg.sampleRate))).buffer; worker.postMessage({ type: 'resAudio', id: m.id, pcmBuf: em }, [em]); }
+            (async () => {
+              try { const pcmBuf = await mixWin(m.ws, m.we); worker.postMessage({ type: 'resAudio', id: m.id, pcmBuf }, [pcmBuf]); }
+              catch { const em = new Float32Array(Math.max(1, Math.round((m.we - m.ws) * aacCfg.sampleRate))).buffer; worker.postMessage({ type: 'resAudio', id: m.id, pcmBuf: em }, [em]); }
+            })();
           } else if (m.type === 'partDone') {
-            const blob = m.file ? m.file : new Blob([m.buffer], { type: 'video/mp4' });
-            const fname = 'cts-king-pro-' + (m.numParts > 1 ? 'part' + (m.pIdx + 1) + '-' : '') + Date.now() + '.mp4';
-            if (saveToDisk) {
-              try {
-                const h = await window.showSaveFilePicker({ suggestedName: fname, types: [{ description: 'MP4 Video', accept: { 'video/mp4': ['.mp4'] } }] });
-                const w = await h.createWritable(); await w.write(blob); await w.close();
-                const row = document.createElement('div'); row.className = 'part-dl-item'; row.innerHTML = '<span>✅ រក្សាទុកចូល Disk រួចរាល់ (ភាគ ' + (m.pIdx + 1) + ')</span>'; partsList.appendChild(row); return;
-              } catch {}
-            }
-            if (window.__ctsBatchOn && typeof window.__ctsOnBatchPartDone === 'function') {
-              await window.__ctsOnBatchPartDone(blob, fname, m.partDur, m.pIdx, m.numParts);
-              return;
-            }
-            const lbl = (m.numParts > 1 ? 'ភាគ ' + (m.pIdx + 1) + '/' + m.numParts : 'វីដេអូពេញ') + ' (' + fmtTime(m.partDur) + ')';
-            const url = appendExportPartRow(partsList, lbl, blob, fname, 'video/mp4', 'p' + m.pIdx);
-            if (m.pIdx === 0) { const pv = document.getElementById('expPreviewVideo'); if (blob.size <= 25 * 1024 * 1024) { pv.style.display = 'block'; pv.src = url; } else pv.style.display = 'none'; }
-          } else if (m.type === 'done') resolve({ ok: true });
+            pendingPartSaves.push((async () => {
+              const blob = m.file ? m.file : new Blob([m.buffer], { type: 'video/mp4' });
+              const fname = 'cts-king-pro-' + (m.numParts > 1 ? 'part' + (m.pIdx + 1) + '-' : '') + Date.now() + '.mp4';
+              if (saveToDisk) {
+                try {
+                  const h = await window.showSaveFilePicker({ suggestedName: fname, types: [{ description: 'MP4 Video', accept: { 'video/mp4': ['.mp4'] } }] });
+                  const w = await h.createWritable(); await w.write(blob); await w.close();
+                  const row = document.createElement('div'); row.className = 'part-dl-item'; row.innerHTML = '<span>✅ រក្សាទុកចូល Disk រួចរាល់ (ភាគ ' + (m.pIdx + 1) + ')</span>'; partsList.appendChild(row); return;
+                } catch {}
+              }
+              if (window.__ctsBatchOn && typeof window.__ctsOnBatchPartDone === 'function') {
+                await window.__ctsOnBatchPartDone(blob, fname, m.partDur, m.pIdx, m.numParts);
+                return;
+              }
+              const lbl = (m.numParts > 1 ? 'ភាគ ' + (m.pIdx + 1) + '/' + m.numParts : 'វីដេអូពេញ') + ' (' + fmtTime(m.partDur) + ')';
+              const url = appendExportPartRow(partsList, lbl, blob, fname, 'video/mp4', 'p' + m.pIdx);
+              if (m.pIdx === 0) { const pv = document.getElementById('expPreviewVideo'); if (blob.size <= 25 * 1024 * 1024) { pv.style.display = 'block'; pv.src = url; } else pv.style.display = 'none'; }
+            })());
+          } else if (m.type === 'done') {
+            Promise.allSettled(pendingPartSaves).then(() => resolve({ ok: true }));
+          }
           else if (m.type === 'fallback') resolve({ ok: false, fallback: true, reason: m.reason });
           else if (m.type === 'error') resolve({ ok: false, error: m.msg });
         };
@@ -26061,22 +26068,57 @@ if (typeof window.addLog !== 'function') {
     setTimeout(()=>{try{URL.revokeObjectURL(u);}catch{}},8000);
   }
 
+  async function saveBlobNative76(blob,fname,onPct){
+    if(!window.CtsBridge||typeof window.CtsBridge.startSaveFile!=='function')return '';
+    const handleId=window.CtsBridge.startSaveFile(fname,'video/mp4');
+    if(!handleId)throw new Error('មិនអាចបង្កើត File ក្នុង Download/CTS-KING-PRO បានទេ');
+    const CHUNK=1024*1024;
+    try{
+      for(let off=0;off<blob.size;off+=CHUNK){
+        const slice=blob.slice(off,off+CHUNK);
+        const b64=await new Promise((res,rej)=>{
+          const fr=new FileReader();
+          fr.onload=()=>{const s=fr.result||'';const ix=s.indexOf(',');res(ix>=0?s.slice(ix+1):s);};
+          fr.onerror=()=>rej(new Error('Read error'));
+          fr.readAsDataURL(slice);
+        });
+        if(!window.CtsBridge.appendSaveChunk(handleId,b64))throw new Error('សរសេរ File មិនបានសម្រេច');
+        if(onPct)onPct(Math.min(99,Math.round(((off+slice.size)/Math.max(1,blob.size))*100)));
+        await new Promise(r=>setTimeout(r,2));
+      }
+      const savedPath=window.CtsBridge.finishSaveFile(handleId);
+      if(onPct)onPct(100);
+      return savedPath||('Download/CTS-KING-PRO/'+fname);
+    }catch(err){
+      try{window.CtsBridge.finishSaveFile(handleId);}catch{}
+      throw err;
+    }
+  }
+
   function addBatchRow(listEl,rec){
     const row=document.createElement('div');
     row.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 9px;border-radius:8px;background:#0a1610;border:1px solid rgba(52,211,153,0.45);font-size:11.5px;flex-wrap:wrap;';
     const mb=(rec.size/(1024*1024)).toFixed(1);
-    row.innerHTML='<span style="color:#6ee7b7;font-weight:700;">✅ '+rec.label+' ('+mb+' MB)</span><div style="display:flex;gap:5px;"><button type="button" class="btn btn-sm btn-green" data-bdl="'+rec.id+'">💾 ទាញយក</button><button type="button" class="btn btn-sm btn-gold" data-bsh="'+rec.id+'">📤 Share</button></div>';
-    row.querySelector('[data-bdl]').onclick=async()=>{
-      const item=await bGet(rec.id).catch(()=>null);
-      if(!item||!item.blob)return toast('⚠️ រកមិនឃើញ File ទេ');
-      dlBlobNow(item.blob,item.filename);
-    };
-    row.querySelector('[data-bsh]').onclick=async()=>{
-      const item=await bGet(rec.id).catch(()=>null);
-      if(!item||!item.blob)return toast('⚠️ រកមិនឃើញ File ទេ');
-      try{const f=new File([item.blob],item.filename,{type:'video/mp4'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:item.filename});return;}}catch(e){if(e.name==='AbortError')return;}
-      dlBlobNow(item.blob,item.filename);
-    };
+    if(rec.savedPath){
+      row.innerHTML='<div style="display:flex;flex-direction:column;gap:2px;"><span style="color:#6ee7b7;font-weight:700;">✅ '+rec.label+' ('+mb+' MB)</span><span style="font-size:10px;color:#a7f3d0;">📂 '+rec.savedPath+'</span></div><div style="display:flex;gap:5px;"><button type="button" class="btn btn-sm btn-green" data-bpath="1">📂 រក្សាទុករួច</button><button type="button" class="btn btn-sm btn-gold" data-bnsh="1">📤 Share</button></div>';
+      row.querySelector('[data-bpath]').onclick=()=>toast('💾 រក្សាទុកក្នុង '+rec.savedPath);
+      row.querySelector('[data-bnsh]').onclick=()=>{try{if(window.CtsBridge?.shareLastSavedFile&&window.CtsBridge.shareLastSavedFile())return;}catch{}toast('📂 File នៅក្នុង '+rec.savedPath);};
+    }else if(rec.autoDl){
+      row.innerHTML='<span style="color:#6ee7b7;font-weight:700;">✅ '+rec.label+' ('+mb+' MB)</span><span style="font-size:10.5px;color:#fde68a;font-weight:700;">⬇️ បានទាញយករួច</span>';
+    }else{
+      row.innerHTML='<span style="color:#6ee7b7;font-weight:700;">✅ '+rec.label+' ('+mb+' MB)</span><div style="display:flex;gap:5px;"><button type="button" class="btn btn-sm btn-green" data-bdl="'+rec.id+'">💾 ទាញយក</button><button type="button" class="btn btn-sm btn-gold" data-bsh="'+rec.id+'">📤 Share</button></div>';
+      row.querySelector('[data-bdl]').onclick=async()=>{
+        const item=await bGet(rec.id).catch(()=>null);
+        if(!item||!item.blob)return toast('⚠️ រកមិនឃើញ File ទេ');
+        dlBlobNow(item.blob,item.filename);
+      };
+      row.querySelector('[data-bsh]').onclick=async()=>{
+        const item=await bGet(rec.id).catch(()=>null);
+        if(!item||!item.blob)return toast('⚠️ រកមិនឃើញ File ទេ');
+        try{const f=new File([item.blob],item.filename,{type:'video/mp4'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:item.filename});return;}}catch(e){if(e.name==='AbortError')return;}
+        dlBlobNow(item.blob,item.filename);
+      };
+    }
     listEl.appendChild(row);
   }
 
@@ -26128,14 +26170,26 @@ if (typeof window.addLog !== 'function') {
           const id='b_'+p.partIndex+'_'+pIdx+'_'+Date.now();
           const lbl='ភាគ #'+(p.partIndex+1)+(numParts>1?('.'+(pIdx+1)):'')+' ('+fmtTime(dur)+')';
           const outName='cts-part-'+(p.partIndex+1)+(numParts>1?('-'+String(pIdx+1)):'')+'.mp4';
-          await bPut({id,blob,filename:outName,label:lbl,size:blob.size});
-          if(listEl)addBatchRow(listEl,{id,filename:outName,label:lbl,size:blob.size});
+          if(window.CtsBridge&&typeof window.CtsBridge.startSaveFile==='function'){
+            const savedPath=await saveBlobNative76(blob,outName,(pct)=>{
+              if(pTxt)pTxt.textContent='💾 កំពុងរក្សាទុក '+lbl+' ចូល Download/CTS-KING-PRO/ ('+pct+'%)';
+              if(pPct)pPct.textContent=pct+'%';if(pFill)pFill.style.width=pct+'%';
+            });
+            if(listEl)addBatchRow(listEl,{id,filename:outName,label:lbl,size:blob.size,savedPath});
+          }else if(blob.size<=80*1024*1024){
+            await bPut({id,blob,filename:outName,label:lbl,size:blob.size});
+            if(listEl)addBatchRow(listEl,{id,filename:outName,label:lbl,size:blob.size});
+          }else{
+            dlBlobNow(blob,outName);
+            if(listEl)addBatchRow(listEl,{id,filename:outName,label:lbl,size:blob.size,autoDl:true});
+          }
         };
 
         await window.startVideoExport();
         revokeCur();cues=[];
         try{vid.pause();vid.removeAttribute('src');vid.load();}catch{}
-        await new Promise(r=>setTimeout(r,350));
+        try{if(navigator.storage?.getDirectory){const r=await navigator.storage.getDirectory();for await(const [nm]of r.entries()){if(nm.startsWith('cts_exp_'))await r.removeEntry(nm).catch(()=>{});}}}catch{}
+        await new Promise(r=>setTimeout(r,1200));
       }
       if(!bStop){
         if(pTxt)pTxt.textContent='🎉 Export គ្រប់ភាគ ('+parts.length+'/'+parts.length+') រួចរាល់ ១០០%!';
