@@ -15262,6 +15262,10 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
     xy = Object.assign({}, defaultXY); saveXY();
     setTimeout(() => { applyXYToPreview(); refreshGizmoBounds(); }, 20);
   });
+  window.__ctsSyncXY = function(newXY) {
+    if (newXY && typeof newXY === 'object') { xy = Object.assign({}, defaultXY, newXY); saveXY(); }
+    applyXYToPreview(); refreshGizmoBounds();
+  };
 
   // Patch Worker payload transparently so Export MP4 renders the exact Width (W) & Height (H) stretch!
   // We inject xy scaling cleanly into Worker via a lightweight Worker proxy wrapper around ADD-ON #16's Worker!
@@ -15434,6 +15438,10 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
     saveToggles();
     syncVisualMasterState();
   }
+  window.__ctsSyncCrToggle = function(toggles) {
+    if (toggles && typeof toggles === 'object') { Object.assign(toggleState, toggles); saveToggles(); }
+    syncVisualMasterState();
+  };
 
   // Bind Master Switches
   document.getElementById('proCrMasterChk')?.addEventListener('change', e => setMasterCr(e.target.checked));
@@ -23632,6 +23640,14 @@ body.cts-desktop-mode #cueList .cue-card {
     renderHub();
     ['recap', 'cues', 'design', 'settings'].forEach(renderTabSlot);
     setView(cfg.view || 'hub', false);
+    window.__ctsSyncPf46 = function(pf) {
+      if (pf && typeof pf === 'object') { Object.assign(cfg, pf); saveCfg(); }
+      applyBlurPreviewStyle();
+      applyExtraLayerProps();
+      updateLockUI();
+      positionGizmo8();
+      ['recap', 'cues', 'design', 'settings'].forEach(renderTabSlot);
+    };
   }
 
   window.addEventListener('resize', () => setTimeout(positionGizmo8, 50));
@@ -23878,6 +23894,10 @@ body.cts-desktop-mode #cueList .cue-card {
     }
   }
 
+  window.__ctsSyncV48Widgets = function(ids) {
+    if (Array.isArray(ids)) { activeIds = ids.slice(); saveIds(); }
+    renderEditSlot();
+  };
   function renderEditSlot() {
     const tab = document.getElementById('tab-design');
     if (!tab) return;
@@ -26567,7 +26587,7 @@ if (typeof window.addLog !== 'function') {
     const wmEl = g('wmOverlay');
 
     return {
-      v: 1,
+      v: 2,
       proDesign,
       proToggles: sGet('cts_king_pro_toggles', {}) || {},
       proXY: sGet('cts_king_pro_xy', {}) || {},
@@ -26579,6 +26599,7 @@ if (typeof window.addLog !== 'function') {
       ttsCfg,
       opts,
       pf46,
+      v48Widgets: sGet('cts_v48_edit_widgets', null),
       widgetMap: sGet('cts_widget_enabled_map', {}) || {},
       customLogo: sGet('cts_king_logo', null),
       dom: {
@@ -26593,19 +26614,22 @@ if (typeof window.addLog !== 'function') {
         blurOn: blurEl ? blurEl.classList.contains('on') : false,
         blurPos: val('blurPosRange', '10'),
         blurHeight: val('blurHeightRange', '28'),
+        blurStyleHeight: blurEl ? (blurEl.style.height || '') : '',
+        blurStyleBottom: blurEl ? (blurEl.style.bottom || '') : '',
         subOn: subEl ? (subEl.style.display !== 'none') : true,
         subSize: val('subSizeRange', '11'),
         subPos: val('subPosRange', '8'),
         subColor: val('subColorSelect', '#fef08a'),
         subStyleSelect: val('subStyleSelect', null),
-        subBgAlpha: val('subBgAlphaRange', null)
+        subBgAlpha: val('subBgAlphaRange', null),
+        subStyleBottom: subEl ? (subEl.style.bottom || '') : ''
       },
       exp: {
         expQuality: val('expQuality', '720'),
         expRatio: val('expRatio', '916'),
         expFps: val('expFps', '24'),
         expSplitMins: val('expSplitMins', '0'),
-        expEngine: val('expEngine', 'pro16'),
+        expEngine: val('expEngine', 'auto'),
         expLoopBgVid: chk('expLoopBgVid', false),
         expSaveToDisk: chk('expSaveToDisk', false),
         expIncSub: chk('expIncSub', true),
@@ -26636,6 +26660,7 @@ if (typeof window.addLog !== 'function') {
     if (!rec || !rec.data) return;
     const d = rec.data;
 
+    // 1. Persist non-sensitive configs
     if (d.proToggles) sSet('cts_king_pro_toggles', d.proToggles);
     if (d.proXY) sSet('cts_king_pro_xy', d.proXY);
     if (d.vidLock) sSet('cts_king_vid_lock', d.vidLock);
@@ -26653,13 +26678,13 @@ if (typeof window.addLog !== 'function') {
       sSet('cts_king_tts_cfg', mergedTts);
     }
 
-    if (d.pf46) {
-      const cur46 = sGet('cts_proflow_v46_cfg', {}) || {};
-      const next46 = Object.assign({}, cur46, d.pf46);
-      if (cur46.view) next46.view = cur46.view;
-      sSet('cts_proflow_v46_cfg', next46);
+    // 2. Sync ProFlow v48 added widgets FIRST so all slider/select cards are mounted in DOM
+    if (Array.isArray(d.v48Widgets)) {
+      sSet('cts_v48_edit_widgets', d.v48Widgets);
+      try { if (typeof window.__ctsSyncV48Widgets === 'function') window.__ctsSyncV48Widgets(d.v48Widgets); } catch {}
     }
 
+    // 3. Pro Design (mutate window.__ctsPro in place to keep closure reference!)
     if (d.proDesign) {
       sSet('cts_king_pro_design', d.proDesign);
       if (window.__ctsPro && typeof window.__ctsPro === 'object') {
@@ -26693,15 +26718,10 @@ if (typeof window.addLog !== 'function') {
       if (d.proToggles && g('proCrMasterChk')) {
         g('proCrMasterChk').checked = Boolean(d.proToggles.crMasterOn);
       }
-      const tk = g('ctsTickerOverlay');
-      if (tk) tk.style.display = p.tickerOn ? 'flex' : 'none';
-      const tkTr = g('ctsTickerTrack');
-      if (tkTr) { tkTr.textContent = p.tickerText || ''; tkTr.style.color = p.tickerColor || '#ffffff'; }
-      const spEl = g('ctsSponsorOverlay');
-      if (spEl) spEl.style.display = p.sponsorOn ? 'block' : 'none';
       try { if (typeof window.__ctsSavePro === 'function') window.__ctsSavePro(); } catch {}
     }
 
+    // 4. Logo PNG & Basic DOM Controls
     if (d.customLogo && typeof d.customLogo === 'string') {
       sSet('cts_king_logo', d.customLogo);
       try { if (typeof applyCustomLogo === 'function') applyCustomLogo(d.customLogo); } catch {}
@@ -26730,11 +26750,7 @@ if (typeof window.addLog !== 'function') {
     if (g('wmOverlay')) g('wmOverlay').style.display = (m.wmVisible === false) ? 'none' : '';
 
     const blurBox = g('blurBox'), blurBtn = g('blurToggleBtn');
-    if (blurBox) {
-      blurBox.classList.toggle('on', Boolean(m.blurOn));
-      if (m.blurPos !== undefined) blurBox.style.bottom = m.blurPos + '%';
-      if (m.blurHeight !== undefined) blurBox.style.height = m.blurHeight + 'px';
-    }
+    if (blurBox) blurBox.classList.toggle('on', Boolean(m.blurOn));
     if (blurBtn) {
       blurBtn.textContent = m.blurOn ? 'បើក' : 'បិទ';
       blurBtn.classList.toggle('btn-red-soft', Boolean(m.blurOn));
@@ -26743,17 +26759,10 @@ if (typeof window.addLog !== 'function') {
     setVal('blurHeightRange', m.blurHeight);
 
     const subEl = g('subOverlay'), subBtn = g('subToggleBtn'), subPill = g('subPill');
-    if (subEl) {
-      subEl.style.display = (m.subOn === false) ? 'none' : 'block';
-      if (m.subPos !== undefined) subEl.style.bottom = m.subPos + '%';
-    }
+    if (subEl) subEl.style.display = (m.subOn === false) ? 'none' : 'block';
     if (subBtn) {
       subBtn.textContent = (m.subOn === false) ? 'បិទ' : 'បើក';
       subBtn.classList.toggle('btn-red-soft', m.subOn !== false);
-    }
-    if (subPill) {
-      if (m.subSize !== undefined) subPill.style.fontSize = m.subSize + 'px';
-      if (m.subColor !== undefined) subPill.style.color = m.subColor;
     }
     setVal('subSizeRange', m.subSize);
     setVal('subPosRange', m.subPos);
@@ -26799,7 +26808,36 @@ if (typeof window.addLog !== 'function') {
       setChk('expIncSponsor', ex.expIncSponsor);
     }
 
+    // 5. Run ALL 4 Live Engines in exact non-clobbering order!
     try { if (typeof window.__ctsApplyPro === 'function') window.__ctsApplyPro(); } catch {}
+
+    if (d.pf46) {
+      const cur46 = sGet('cts_proflow_v46_cfg', {}) || {};
+      const next46 = Object.assign({}, cur46, d.pf46);
+      if (cur46.view) next46.view = cur46.view;
+      sSet('cts_proflow_v46_cfg', next46);
+      try { if (typeof window.__ctsSyncPf46 === 'function') window.__ctsSyncPf46(d.pf46); } catch {}
+    } else {
+      try { if (typeof window.__ctsSyncPf46 === 'function') window.__ctsSyncPf46(); } catch {}
+    }
+
+    try { if (typeof window.__ctsSyncCrToggle === 'function') window.__ctsSyncCrToggle(d.proToggles); } catch {}
+    try { if (typeof window.__ctsSyncXY === 'function') window.__ctsSyncXY(d.proXY || {}); } catch {}
+
+    // 6. Restore exact Slider overrides ONLY if user saved via Slider (px / bottom %) rather than 8-Handle (%)
+    if (blurBox) {
+      if (m.blurStyleHeight && String(m.blurStyleHeight).endsWith('px')) blurBox.style.height = m.blurStyleHeight;
+      if (m.blurStyleBottom && m.blurStyleBottom !== 'auto') { blurBox.style.top = 'auto'; blurBox.style.bottom = m.blurStyleBottom; }
+    }
+    if (subEl && m.subStyleBottom && m.subStyleBottom !== 'auto') {
+      subEl.style.top = 'auto'; subEl.style.bottom = m.subStyleBottom;
+    }
+    if (subPill) {
+      if (m.subSize !== undefined) subPill.style.fontSize = m.subSize + 'px';
+      if (m.subColor !== undefined) subPill.style.color = m.subColor;
+    }
+
+    // 7. Re-sync widget toggle checkboxes & mount Preset bar if renderEditSlot rebuilt DOM
     if (d.widgetMap) {
       document.querySelectorAll('[data-wen]').forEach(chk => {
         const card = chk.closest('[data-wcard]') || chk.closest('.panel-card');
@@ -26810,17 +26848,18 @@ if (typeof window.addLog !== 'function') {
         }
       });
     }
-
+    mountPresetUI();
     setActiveMeta(rec);
   }
 
   function summarizePreset(d){
     if (!d) return [];
     const tags = [];
+    if (d.dom?.ratio) tags.push(d.dom.ratio === '169' ? '16:9' : (d.dom.ratio === '11' ? '1:1' : '9:16'));
     if (d.customLogo || d.dom?.wmVisible) tags.push('👑 Logo');
-    if (d.dom?.vidMuted) tags.push('🔇 បិទសំឡេងដើម');
-    if (d.vrCfg?.enabled) tags.push('🎙️ VocalCut ' + (d.vrCfg.vocalCutPct ?? 85) + '%');
-    if (d.dom?.blurOn) tags.push('💧 Blur');
+    if (d.dom?.vidMuted) tags.push('🔇 Muteដើម');
+    if (d.vrCfg?.enabled) tags.push('🎙️ VocalCut');
+    if (d.dom?.blurOn) tags.push('💧 Blur:' + (d.pf46?.blurStyle || 'soft'));
     const cr = d.proDesign || {};
     if ((cr.crPreset && cr.crPreset !== 'off') || cr.crMirror || cr.crColor || cr.crCinema || (cr.crZoom && cr.crZoom > 1.01)) {
       tags.push('🛡️ Anti-CR');
@@ -26862,10 +26901,10 @@ if (typeof window.addLog !== 'function') {
             <button type="button" class="btn btn-sm btn-red" id="cts76CloseBtn">✕</button>
           </div>
           <div style="font-size:11px;color:#cbd5e1;line-height:1.4;">
-            រក្សាទុកការកំណត់ <b>Edit Video, Logo, Blur, បិទ/កាត់សំឡេង, Anti-Copyright, បកប្រែ & Export</b> ទុកប្រើលើកក្រោយ និងក្នុង Big Project Export ទាំងអស់។
+            រក្សាទុកគ្រប់ទំហំ ទីតាំង (8-Handle & Sliders), Blur 5 Styles, Logo, បិទ/កាត់សំឡេង, Anti-Copyright, Subtitle Style, បកប្រែ & Export។
           </div>
           <div style="display:flex;gap:6px;">
-            <input type="text" id="cts76NewName" placeholder="ដាក់ឈ្មោះ Preset (ឧ. រឿងចិន + Logo1 + បិទសំឡេង)" style="flex:1;padding:7px 9px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid rgba(251,191,36,0.45);font-size:12px;">
+            <input type="text" id="cts76NewName" placeholder="ដាក់ឈ្មោះ Preset (ឧ. រឿងចិន + Logo1 + Blur)" style="flex:1;padding:7px 9px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid rgba(251,191,36,0.45);font-size:12px;">
             <button type="button" class="btn btn-sm btn-gold" id="cts76SaveNewBtn" style="font-weight:800;">💾 Save ថ្មី</button>
           </div>
           <div id="cts76PresetList" style="display:flex;flex-direction:column;gap:7px;"></div>
@@ -26893,7 +26932,7 @@ if (typeof window.addLog !== 'function') {
       g('cts76ExpJsonBtn').onclick = async () => {
         const list = await pGetAll();
         if (!list.length) return notify('⚠️ មិនទាន់មាន Preset ទេ!');
-        const blob = new Blob([JSON.stringify({ app: 'CTS-KING-PRESETS-v1', presets: list }, null, 2)], { type: 'application/json' });
+        const blob = new Blob([JSON.stringify({ app: 'CTS-KING-PRESETS-v2', presets: list }, null, 2)], { type: 'application/json' });
         const u = URL.createObjectURL(blob), a = document.createElement('a');
         a.href = u; a.download = 'cts-presets-' + new Date().toISOString().slice(0,10) + '.json';
         document.body.appendChild(a); a.click(); a.remove();
@@ -26932,7 +26971,7 @@ if (typeof window.addLog !== 'function') {
             <button type="button" class="btn btn-sm btn-red" id="cts76BatchAskClose">✕</button>
           </div>
           <div style="font-size:11.5px;color:#e2e8f0;line-height:1.45;">
-            តើអ្នកចង់ប្រើ <b>Preset</b> ដែលបាន Edit ទុក (Logo, បិទសំឡេង, Blur, Anti-Copyright...) សម្រាប់ Export គ្រប់ភាគទាំងអស់ទេ?
+            តើអ្នកចង់ប្រើ <b>Preset</b> ដែលបាន Edit ទុក (ទំហំ ទីតាំង Logo, បិទសំឡេង, Blur, Anti-Copyright...) សម្រាប់ Export គ្រប់ភាគទាំងអស់ទេ?
           </div>
           <div id="cts76BatchPickList" style="display:flex;flex-direction:column;gap:6px;max-height:44vh;overflow:auto;"></div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -27021,7 +27060,7 @@ if (typeof window.addLog !== 'function') {
   }
 
   async function quickSavePrompt(){
-    const nn = prompt('⭐ ដាក់ឈ្មោះ Preset ដើម្បីចំណាំ (ឧ. រឿងចិន Logo1 + បិទសំឡេង)៖');
+    const nn = prompt('⭐ ដាក់ឈ្មោះ Preset ដើម្បីចំណាំ (ឧ. រឿងចិន Logo1 + Blur)៖');
     if (!nn || !nn.trim()) return;
     const rec = { id: 'prs_' + Date.now() + '_' + Math.random().toString(36).slice(2,6), name: nn.trim(), createdAt: Date.now(), updatedAt: Date.now(), data: collectPresetData() };
     await pPut(rec);
@@ -27128,7 +27167,6 @@ if (typeof window.addLog !== 'function') {
   function mountPresetUI(){
     let changed = false;
 
-    // 1. Preview Strip quick button (ONLY inside #ctsPf46PvStrip!)
     const pvStrip = g('ctsPf46PvStrip');
     if (pvStrip) {
       let b = g('cts76PvBtn');
@@ -27144,7 +27182,6 @@ if (typeof window.addLog !== 'function') {
       if (b.parentElement !== pvStrip) { pvStrip.appendChild(b); changed = true; }
     }
 
-    // 2. Edit Video ProFlow Slot (#ctsV48EditSlot)
     const editSlot = g('ctsV48EditSlot');
     if (editSlot && !editSlot.querySelector('.cts76-bar')) {
       const bar = createBarEl();
@@ -27154,7 +27191,6 @@ if (typeof window.addLog !== 'function') {
       changed = true;
     }
 
-    // 3. Translate / Video AI tabs (#tab-cues, #tab-recap) + fallback #tab-design if no #ctsV48EditSlot
     ['tab-cues', 'tab-recap'].forEach(tid => {
       const tab = g(tid);
       if (tab && !tab.querySelector('.cts76-bar')) {
@@ -27167,7 +27203,6 @@ if (typeof window.addLog !== 'function') {
       if (td && !td.querySelector('.cts76-bar')) { td.prepend(createBarEl()); changed = true; }
     }
 
-    // 4. Export Video Modal
     const expCard = g('exportVideoModal')?.querySelector('.modal-card');
     if (expCard && !expCard.querySelector('.cts76-bar')) {
       const bar = createBarEl();
@@ -27178,7 +27213,6 @@ if (typeof window.addLog !== 'function') {
       changed = true;
     }
 
-    // 5. Big Project Batch Export box + Intercept Export All button
     const batchBox = g('cts75BatchBox');
     if (batchBox && !g('cts76BatchActLbl')) {
       const row = document.createElement('div');
