@@ -27394,5 +27394,504 @@ if (typeof window.addLog !== 'function') {
   }, 1000);
 })();
 </script>
+<script id="cts-v82-drama-file-import">
+(function(){
+  const SPLIT_DB = 'cts_big_split_db', SPLIT_STORE = 'split_parts';
+  const g = id => document.getElementById(id);
+  const notify = msg => { try { if (typeof toast === 'function') toast(msg); } catch {} };
+  const esc = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const fmtHMS = sec => {
+    sec = Math.max(0, Math.round(sec || 0));
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    const p2 = n => String(n).padStart(2, '0');
+    return h > 0 ? (h + ':' + p2(m) + ':' + p2(s)) : (p2(m) + ':' + p2(s));
+  };
+  const fmtMB = b => ((b || 0) / (1024 * 1024)).toFixed(1) + ' MB';
+
+  function openSplitDb(){
+    return new Promise((res, rej) => {
+      const q = indexedDB.open(SPLIT_DB, 1);
+      q.onupgradeneeded = e => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains(SPLIT_STORE)) db.createObjectStore(SPLIT_STORE, { keyPath: 'id' });
+      };
+      q.onsuccess = e => res(e.target.result);
+      q.onerror = e => rej(e.target.error);
+    });
+  }
+  async function splitPut(obj){
+    const db = await openSplitDb();
+    return new Promise((res, rej) => {
+      const tx = db.transaction(SPLIT_STORE, 'readwrite');
+      tx.objectStore(SPLIT_STORE).put(obj);
+      tx.oncomplete = () => { db.close(); res(); };
+      tx.onerror = e => { db.close(); rej(e.target.error); };
+    });
+  }
+  async function splitClear(){
+    const db = await openSplitDb();
+    return new Promise((res, rej) => {
+      const tx = db.transaction(SPLIT_STORE, 'readwrite');
+      tx.objectStore(SPLIT_STORE).clear();
+      tx.oncomplete = () => { db.close(); res(); };
+      tx.onerror = e => { db.close(); rej(e.target.error); };
+    });
+  }
+
+  function mimeFor(name){
+    const low = String(name || '').toLowerCase();
+    if (low.endsWith('.webm')) return 'video/webm';
+    if (low.endsWith('.mov')) return 'video/quicktime';
+    if (low.endsWith('.mkv')) return 'video/x-matroska';
+    return 'video/mp4';
+  }
+
+  async function parseZipIndex(file){
+    const headDv = new DataView(await file.slice(0, Math.min(file.size, 8)).arrayBuffer());
+    const sig0 = headDv.byteLength >= 4 ? headDv.getUint32(0, false) : 0;
+    if (sig0 === 0x52617221) throw new Error('File នេះជា RAR មិនមែន ZIP ស្តង់ដារទេ!');
+    if (sig0 === 0x377ABCAF) throw new Error('File នេះជា 7z មិនមែន ZIP ស្តង់ដារទេ!');
+
+    const tailLen = Math.min(file.size, 65560);
+    const tailOffset = file.size - tailLen;
+    const tailBuf = await file.slice(tailOffset, file.size).arrayBuffer();
+    const tdv = new DataView(tailBuf);
+    let eocdPos = -1;
+    for (let i = tailBuf.byteLength - 22; i >= 0; i--) {
+      if (tdv.getUint32(i, true) === 0x06054b50) { eocdPos = i; break; }
+    }
+    if (eocdPos < 0) throw new Error('រកមិនឃើញរចនាសម្ព័ន្ធ ZIP ត្រឹមត្រូវទេ!');
+
+    let cdSize = tdv.getUint32(eocdPos + 12, true);
+    let cdOffset = tdv.getUint32(eocdPos + 16, true);
+    if ((cdSize === 0xFFFFFFFF || cdOffset === 0xFFFFFFFF) && eocdPos >= 20) {
+      const locPos = eocdPos - 20;
+      if (tdv.getUint32(locPos, true) === 0x07064b50) {
+        const z64Off = Number(tdv.getBigUint64(locPos + 8, true));
+        if (z64Off >= 0 && z64Off + 56 <= file.size) {
+          const z64Dv = new DataView(await file.slice(z64Off, z64Off + 56).arrayBuffer());
+          if (z64Dv.getUint32(0, true) === 0x06064b50) {
+            cdSize = Number(z64Dv.getBigUint64(40, true));
+            cdOffset = Number(z64Dv.getBigUint64(48, true));
+          }
+        }
+      }
+    }
+    if (cdOffset + cdSize > file.size || cdSize <= 0) throw new Error('Central Directory ZIP ខុសប្រក្រតី!');
+
+    const cdBuf = await file.slice(cdOffset, cdOffset + cdSize).arrayBuffer();
+    const cdv = new DataView(cdBuf);
+    const u8 = new Uint8Array(cdBuf);
+    const td = new TextDecoder('utf-8');
+    const items = [];
+    let p = 0;
+    while (p + 46 <= cdBuf.byteLength) {
+      if (cdv.getUint32(p, true) !== 0x02014b50) break;
+      const bitFlag = cdv.getUint16(p + 8, true);
+      const method = cdv.getUint16(p + 10, true);
+      let compSize = cdv.getUint32(p + 20, true);
+      let uncompSize = cdv.getUint32(p + 24, true);
+      const nLen = cdv.getUint16(p + 28, true);
+      const eLen = cdv.getUint16(p + 30, true);
+      const cLen = cdv.getUint16(p + 32, true);
+      let locOff = cdv.getUint32(p + 42, true);
+
+      const rawName = u8.subarray(p + 46, p + 46 + nLen);
+      let fullName = '';
+      try { fullName = td.decode(rawName); } catch { fullName = String.fromCharCode(...rawName); }
+
+      if (eLen > 0 && (compSize === 0xFFFFFFFF || uncompSize === 0xFFFFFFFF || locOff === 0xFFFFFFFF)) {
+        let ep = p + 46 + nLen;
+        const eEnd = ep + eLen;
+        while (ep + 4 <= eEnd) {
+          const hid = cdv.getUint16(ep, true), hsz = cdv.getUint16(ep + 2, true);
+          if (hid === 0x0001) {
+            let zp = ep + 4;
+            if (uncompSize === 0xFFFFFFFF && zp + 8 <= ep + 4 + hsz) { uncompSize = Number(cdv.getBigUint64(zp, true)); zp += 8; }
+            if (compSize === 0xFFFFFFFF && zp + 8 <= ep + 4 + hsz) { compSize = Number(cdv.getBigUint64(zp, true)); zp += 8; }
+            if (locOff === 0xFFFFFFFF && zp + 8 <= ep + 4 + hsz) { locOff = Number(cdv.getBigUint64(zp, true)); zp += 8; }
+            break;
+          }
+          ep += 4 + hsz;
+        }
+      }
+
+      p += 46 + nLen + eLen + cLen;
+      const base = fullName.split('/').pop() || '';
+      if (!fullName || fullName.endsWith('/') || fullName.includes('__MACOSX/') || base.startsWith('._')) continue;
+      if (!/\.(mp4|m4v|mov|webm|mkv)$/i.test(base)) continue;
+      if (bitFlag & 1) throw new Error('File ZIP នេះមានជាប់ Password — សូមដោះ Password សិន!');
+
+      items.push({
+        id: 'ep_' + items.length,
+        fullName,
+        shortName: base,
+        method,
+        compSize,
+        uncompSize,
+        localOffset: locOff,
+        zipFile: file,
+        duration: 0,
+        checked: true,
+        _blob: null
+      });
+    }
+
+    items.sort((a, b) => a.shortName.localeCompare(b.shortName, undefined, { numeric: true, sensitivity: 'base' }));
+    return items;
+  }
+
+  async function extractEntryBlob(item){
+    if (item._blob) return item._blob;
+    if (item.directFile) { item._blob = item.directFile; return item._blob; }
+    const lh = new DataView(await item.zipFile.slice(item.localOffset, item.localOffset + 30).arrayBuffer());
+    if (lh.getUint32(0, true) !== 0x04034b50) throw new Error('ZIP Local Header ខូច: ' + item.shortName);
+    const nLen = lh.getUint16(26, true), eLen = lh.getUint16(28, true);
+    const dStart = item.localOffset + 30 + nLen + eLen;
+    const rawSlice = item.zipFile.slice(dStart, dStart + item.compSize, mimeFor(item.shortName));
+    if (item.method === 0) {
+      item._blob = rawSlice;
+      return rawSlice;
+    }
+    if (item.method === 8) {
+      if (!('DecompressionStream' in window)) throw new Error('ឧបករណ៍នេះមិនគាំទ្រ Deflate ZIP ទេ (សូមប្រើ ZIP Store ឬ Multi-MP4)');
+      const ds = new DecompressionStream('deflate-raw');
+      const ab = await new Response(rawSlice.stream().pipeThrough(ds)).arrayBuffer();
+      const b = new Blob([ab], { type: mimeFor(item.shortName) });
+      item._blob = b;
+      return b;
+    }
+    throw new Error('មិនគាំទ្រ Compression Method #' + item.method);
+  }
+
+  async function probeMp4DurFast(blob){
+    try {
+      let pos = 0;
+      while (pos + 8 <= blob.size) {
+        const hdr = new DataView(await blob.slice(pos, Math.min(blob.size, pos + 16)).arrayBuffer());
+        let sz = hdr.getUint32(0, false);
+        const ty = String.fromCharCode(hdr.getUint8(4), hdr.getUint8(5), hdr.getUint8(6), hdr.getUint8(7));
+        let hBytes = 8;
+        if (sz === 1 && hdr.byteLength >= 16) { sz = Number(hdr.getBigUint64(8, false)); hBytes = 16; }
+        else if (sz === 0) sz = blob.size - pos;
+        if (sz < 8) break;
+        if (ty === 'moov' && sz <= 24 * 1024 * 1024) {
+          const mBuf = await blob.slice(pos + hBytes, pos + sz).arrayBuffer();
+          const mdv = new DataView(mBuf);
+          let mp = 0;
+          while (mp + 8 <= mBuf.byteLength) {
+            let bsz = mdv.getUint32(mp, false);
+            const bty = String.fromCharCode(mdv.getUint8(mp + 4), mdv.getUint8(mp + 5), mdv.getUint8(mp + 6), mdv.getUint8(mp + 7));
+            if (bsz < 8) break;
+            if (bty === 'mvhd') {
+              const ver = mdv.getUint8(mp + 8);
+              if (ver === 1 && mp + 36 <= mBuf.byteLength) {
+                const ts = mdv.getUint32(mp + 28, false);
+                const du = Number(mdv.getBigUint64(mp + 32, false));
+                if (ts > 0 && du > 0) return du / ts;
+              } else if (ver === 0 && mp + 28 <= mBuf.byteLength) {
+                const ts = mdv.getUint32(mp + 20, false);
+                const du = mdv.getUint32(mp + 24, false);
+                if (ts > 0 && du > 0) return du / ts;
+              }
+            }
+            mp += bsz;
+          }
+          break;
+        }
+        pos += sz;
+      }
+    } catch {}
+    return 0;
+  }
+
+  async function probeMetaFallback(blob){
+    const fast = await probeMp4DurFast(blob);
+    if (fast > 0) return fast;
+    return await new Promise(res => {
+      const v = document.createElement('video');
+      const u = URL.createObjectURL(blob);
+      let done = false;
+      const fin = d => { if (done) return; done = true; try { URL.revokeObjectURL(u); v.removeAttribute('src'); } catch {} res(d); };
+      v.preload = 'metadata'; v.muted = true;
+      v.onloadedmetadata = () => fin(isFinite(v.duration) ? v.duration : 0);
+      v.onerror = () => fin(0);
+      setTimeout(() => fin(0), 2500);
+      v.src = u;
+    });
+  }
+
+  let dramaItems = [];
+  let dramaTitle = '';
+  let pvUrl = null;
+
+  function updateSummary(){
+    const sumEl = g('cts82DramaSum');
+    if (!sumEl) return;
+    const sel = dramaItems.filter(x => x.checked);
+    const knownDur = dramaItems.reduce((a, b) => a + (b.duration || 0), 0);
+    const selDur = sel.reduce((a, b) => a + (b.duration || 0), 0);
+    const totBytes = sel.reduce((a, b) => a + (b.uncompSize || b.directFile?.size || 0), 0);
+    sumEl.innerHTML =
+      '🎬 <b>រឿង៖</b> ' + esc(dramaTitle || 'Drama Pack') +
+      '<br>📚 <b>ចំនួនភាគ៖</b> ' + sel.length + ' / ' + dramaItems.length + ' ភាគ' +
+      ' &nbsp;|&nbsp; ⏱️ <b>រយៈពេលសរុប៖</b> ' + (knownDur > 0 ? fmtHMS(selDur || knownDur) : 'កំពុងគណនា / ចុចស្កេន') +
+      ' &nbsp;|&nbsp; 💾 <b>ទំហំ៖</b> ' + fmtMB(totBytes);
+  }
+
+  function renderDramaList(){
+    const listEl = g('cts82EpList');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+    dramaItems.forEach((it, idx) => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;gap:6px;padding:6px 7px;border-radius:8px;background:#0a121c;border:1px solid rgba(56,189,248,0.22);font-size:11px;';
+      const sz = fmtMB(it.uncompSize || it.directFile?.size || 0);
+      const dTxt = it.duration > 0 ? fmtHMS(it.duration) : (it.method === 8 ? 'ZIP' : '...');
+      row.innerHTML = `
+        <input type="checkbox" data-ix="${idx}" ${it.checked ? 'checked' : ''} style="width:auto;margin:0;">
+        <div style="flex:1;min-width:0;overflow:hidden;">
+          <div style="color:#f8fafc;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">#${idx + 1} ${esc(it.shortName)}</div>
+          <div style="color:#94a3b8;font-size:10px;">⏱️ <span data-dur="${idx}">${dTxt}</span> • 💾 ${sz}</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-gold" data-pv="${idx}" style="font-size:10px;padding:3px 7px;">▶️ មើល</button>
+        <button type="button" class="btn btn-sm" data-one="${idx}" style="font-size:10px;padding:3px 7px;" title="យកតែ ១ ភាគនេះទៅ Edit/បកប្រែ">🎬 1ភាគ</button>
+      `;
+      row.querySelector('[data-ix]').onchange = e => { it.checked = e.target.checked; updateSummary(); };
+      row.querySelector('[data-pv]').onclick = async () => {
+        const pv = g('cts82PvVid'), lbl = g('cts82PvLbl');
+        if (!pv) return;
+        try {
+          if (lbl) lbl.textContent = '⏳ កំពុងបើក Preview ភាគ #' + (idx + 1) + '...';
+          const blob = await extractEntryBlob(it);
+          if (!it.duration) {
+            it.duration = await probeMetaFallback(blob);
+            const ds = row.querySelector('[data-dur]');
+            if (ds && it.duration > 0) ds.textContent = fmtHMS(it.duration);
+            updateSummary();
+          }
+          if (pvUrl) { try { URL.revokeObjectURL(pvUrl); } catch {} }
+          pvUrl = URL.createObjectURL(blob);
+          pv.style.display = 'block';
+          pv.src = pvUrl;
+          pv.play().catch(() => {});
+          if (lbl) lbl.textContent = '▶️ កំពុង Preview៖ ភាគ #' + (idx + 1) + ' — ' + it.shortName + (it.duration > 0 ? (' (' + fmtHMS(it.duration) + ')') : '');
+        } catch (err) {
+          if (lbl) lbl.textContent = '❌ Preview Error: ' + (err?.message || err);
+          notify('❌ ' + (err?.message || err));
+        }
+      };
+      row.querySelector('[data-one]').onclick = async () => {
+        try {
+          notify('⏳ កំពុងបញ្ចូលភាគ #' + (idx + 1) + '...');
+          const blob = await extractEntryBlob(it);
+          const fileObj = new File([blob], it.shortName, { type: mimeFor(it.shortName) });
+          const vid = g('videoPlayer');
+          if (vid) {
+            if (typeof vidBlobUrl !== 'undefined' && vidBlobUrl && String(vidBlobUrl).startsWith('blob:')) { try { URL.revokeObjectURL(vidBlobUrl); } catch {} }
+            vidBlobUrl = URL.createObjectURL(fileObj);
+            vidFileSize = fileObj.size;
+            window.__ctsRawVideoFile = fileObj;
+            vid.src = vidBlobUrl;
+            vid.style.display = 'block';
+            const dc = g('demoCover'); if (dc) dc.style.display = 'none';
+          }
+          if (typeof switchTab === 'function') switchTab('cues');
+          notify('✅ បានបញ្ចូល "' + it.shortName + '" ទៅ Video AI!');
+        } catch (err) { notify('❌ ' + (err?.message || err)); }
+      };
+      listEl.appendChild(row);
+    });
+    updateSummary();
+  }
+
+  async function scanDurations(forceAll){
+    const listEl = g('cts82EpList');
+    for (let i = 0; i < dramaItems.length; i++) {
+      const it = dramaItems[i];
+      if (it.duration > 0) continue;
+      if (!forceAll && it.method === 8 && !it.directFile) continue;
+      try {
+        const blob = await extractEntryBlob(it);
+        it.duration = await probeMetaFallback(blob);
+        const ds = listEl?.querySelector('[data-dur="' + i + '"]');
+        if (ds && it.duration > 0) ds.textContent = fmtHMS(it.duration);
+        if (i % 4 === 0 || i === dramaItems.length - 1) updateSummary();
+      } catch {}
+    }
+    updateSummary();
+  }
+
+  async function handlePickedFiles(files){
+    if (!files || !files.length) return;
+    const panel = g('cts82DramaPanel'), lbl = g('cts82PvLbl'), pv = g('cts82PvVid');
+    if (panel) panel.style.display = 'flex';
+    if (pv) { try { pv.pause(); pv.removeAttribute('src'); } catch {} pv.style.display = 'none'; }
+    if (lbl) lbl.textContent = '🔍 កំពុងស្កេន File រឿង...';
+
+    try {
+      if (files.length === 1 && /\.zip$/i.test(files[0].name)) {
+        const zf = files[0];
+        dramaTitle = zf.name.replace(/\.zip$/i, '');
+        dramaItems = await parseZipIndex(zf);
+        if (!dramaItems.length) throw new Error('រកមិនឃើញ File វីដេអូ (.mp4/.mov/.mkv) នៅក្នុង ZIP នេះទេ!');
+      } else {
+        const vids = Array.from(files).filter(f => /\.(mp4|m4v|mov|webm|mkv)$/i.test(f.name) || String(f.type).startsWith('video/'));
+        if (!vids.length) throw new Error('សូមជ្រើស File .zip ឬ File វីដេអូ (.mp4)!');
+        vids.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+        dramaTitle = vids.length === 1 ? vids[0].name.replace(/\.[^.]+$/, '') : ('រឿងភាគ (' + vids.length + ' ភាគ)');
+        dramaItems = vids.map((f, ix) => ({
+          id: 'ep_' + ix,
+          fullName: f.name,
+          shortName: f.name,
+          method: 0,
+          compSize: f.size,
+          uncompSize: f.size,
+          localOffset: 0,
+          directFile: f,
+          duration: 0,
+          checked: true,
+          _blob: f
+        }));
+      }
+      renderDramaList();
+      if (lbl) lbl.textContent = '👆 ចុច "▶️ មើល" លើភាគណាមួយដើម្បី Preview រឿងមុនបកប្រែ!';
+      await scanDurations(false);
+    } catch (err) {
+      dramaItems = [];
+      if (g('cts82EpList')) g('cts82EpList').innerHTML = '';
+      if (lbl) lbl.textContent = '❌ ' + (err?.message || err);
+      notify('❌ ' + (err?.message || err));
+    }
+  }
+
+  async function loadSelectedIntoBigProject(){
+    const sel = dramaItems.filter(x => x.checked);
+    if (!sel.length) return notify('⚠️ សូមធីកជ្រើសយ៉ាងតិច ១ ភាគជាមុន!');
+    const btn = g('cts82LoadBpBtn'), lbl = g('cts82PvLbl');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ កំពុងបញ្ចូលភាគចូល Big Project...'; }
+
+    try {
+      try { if (typeof pausePlayback === 'function') pausePlayback(); } catch {}
+      const vid = g('videoPlayer');
+      if (vid) { try { vid.pause(); vid.removeAttribute('src'); vid.load(); } catch {} }
+      try { if (typeof vidBlobUrl !== 'undefined' && vidBlobUrl && String(vidBlobUrl).startsWith('blob:')) URL.revokeObjectURL(vidBlobUrl); } catch {}
+      try { vidBlobUrl = null; vidFileSize = 0; window.__ctsRawVideoFile = null; } catch {}
+
+      await splitClear();
+      let cumT = 0;
+      for (let i = 0; i < sel.length; i++) {
+        const it = sel[i];
+        if (lbl) lbl.textContent = '📦 កំពុងបញ្ចូលភាគ ' + (i + 1) + ' / ' + sel.length + ' (' + it.shortName + ')...';
+        const blob = await extractEntryBlob(it);
+        let dur = it.duration || 0;
+        if (!dur || !isFinite(dur)) {
+          dur = await probeMetaFallback(blob);
+          it.duration = dur;
+        }
+        if (!dur || dur <= 0) dur = 60;
+        const startT = +cumT.toFixed(2);
+        const endT = +(cumT + dur).toFixed(2);
+        cumT = endT;
+        await splitPut({
+          id: 'sp_' + i,
+          partIndex: i,
+          start: startT,
+          end: endT,
+          duration: +dur.toFixed(2),
+          size: blob.size,
+          splitMins: 0,
+          srcSize: 0,
+          videoBlob: blob
+        });
+        if (it.method === 8) it._blob = null;
+      }
+
+      const bdg = g('bpDurBadge');
+      if (bdg) bdg.textContent = '⏱️ ' + fmtHMS(cumT) + ' • ' + sel.length + ' ភាគ';
+      const info = g('bpVidInfoBox');
+      if (info) {
+        info.classList.add('show');
+        info.textContent = '📦 File រឿង៖ ' + dramaTitle + ' (' + sel.length + ' ភាគ • សរុប ' + fmtHMS(cumT) + ') — រួចរាល់! សូមចុច 🚀 ចាប់ផ្តើមបកប្រែ!';
+      }
+      const plan = g('bpPlanSummary');
+      if (plan) plan.textContent = '✅ រៀបចំរួច ' + sel.length + ' ភាគពី File រឿង (' + fmtHMS(cumT) + ') — ចុច Start Project ខាងក្រោមបានភ្លាម!';
+      try { if (typeof renderSplitList25 === 'function') await renderSplitList25(); } catch {}
+      if (lbl) lbl.textContent = '✅ បានបញ្ចូល ' + sel.length + ' ភាគ (' + fmtHMS(cumT) + ') ចូល Big Project រួចរាល់!';
+      notify('✅ បញ្ចូល ' + sel.length + ' ភាគរួចរាល់! សូមចុច 🚀 ចាប់ផ្តើមបកប្រែ');
+    } catch (err) {
+      if (lbl) lbl.textContent = '❌ បញ្ចូលមិនសម្រេច: ' + (err?.message || err);
+      notify('❌ ' + (err?.message || err));
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '📥 បញ្ចូលភាគដែលរើសទៅ Big Project'; }
+    }
+  }
+
+  function mountDramaFileUI(){
+    const card = g('bpInputCard');
+    if (!card || g('cts82PickDramaBtn')) return;
+    const pickRow = g('bpPickVidBtn')?.parentElement;
+    if (!pickRow) return;
+
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.id = 'cts82DramaIn';
+    inp.accept = '.zip,application/zip,application/x-zip-compressed,video/*,.mp4,.mov,.mkv,.webm';
+    inp.multiple = true;
+    inp.hidden = true;
+    inp.onchange = e => { handlePickedFiles(e.target.files); e.target.value = ''; };
+    card.appendChild(inp);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'cts82PickDramaBtn';
+    btn.className = 'btn btn-gold';
+    btn.style.cssText = 'width:100%;margin-top:6px;font-weight:800;';
+    btn.setAttribute('data-no-i18n', '1');
+    btn.textContent = '📦 បញ្ចូល File រឿង (.zip / ច្រើនភាគ .mp4)';
+    btn.onclick = () => inp.click();
+    pickRow.insertAdjacentElement('afterend', btn);
+
+    const panel = document.createElement('div');
+    panel.id = 'cts82DramaPanel';
+    panel.setAttribute('data-no-i18n', '1');
+    panel.style.cssText = 'display:none;flex-direction:column;gap:8px;margin-top:8px;padding:9px;border-radius:10px;background:rgba(15,23,42,0.72);border:1.5px solid rgba(56,189,248,0.45);';
+    panel.innerHTML = `
+      <div id="cts82DramaSum" style="font-size:11.5px;color:#e0f2fe;line-height:1.5;"></div>
+      <video id="cts82PvVid" controls playsinline style="display:none;width:100%;max-height:210px;border-radius:8px;background:#000;"></video>
+      <div id="cts82PvLbl" style="font-size:11px;color:#fde68a;font-weight:700;"></div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;">
+        <button type="button" id="cts82ChkAllBtn" class="btn btn-sm" style="font-size:10.5px;">☑️ រើសទាំងអស់</button>
+        <button type="button" id="cts82ChkNoneBtn" class="btn btn-sm" style="font-size:10.5px;">☐ ដកទាំងអស់</button>
+        <button type="button" id="cts82ScanDurBtn" class="btn btn-sm" style="font-size:10.5px;">⏱️ ស្កេនម៉ោង</button>
+      </div>
+      <div id="cts82EpList" style="display:flex;flex-direction:column;gap:5px;max-height:220px;overflow-y:auto;"></div>
+      <button type="button" id="cts82LoadBpBtn" class="btn btn-sm btn-primary" style="width:100%;padding:9px;font-weight:800;">📥 បញ្ចូលភាគដែលរើសទៅ Big Project</button>
+    `;
+    btn.insertAdjacentElement('afterend', panel);
+
+    g('cts82ChkAllBtn').onclick = () => { dramaItems.forEach(x => x.checked = true); renderDramaList(); };
+    g('cts82ChkNoneBtn').onclick = () => { dramaItems.forEach(x => x.checked = false); renderDramaList(); };
+    g('cts82ScanDurBtn').onclick = () => scanDurations(true);
+    g('cts82LoadBpBtn').onclick = loadSelectedIntoBigProject;
+
+    g('bpClearAllBtn')?.addEventListener('click', async () => {
+      dramaItems = []; dramaTitle = '';
+      if (pvUrl) { try { URL.revokeObjectURL(pvUrl); } catch {} pvUrl = null; }
+      const pv = g('cts82PvVid'); if (pv) { try { pv.pause(); pv.removeAttribute('src'); } catch {} pv.style.display = 'none'; }
+      if (g('cts82DramaPanel')) g('cts82DramaPanel').style.display = 'none';
+      if (g('cts82EpList')) g('cts82EpList').innerHTML = '';
+      await splitClear().catch(() => {});
+    });
+  }
+
+  mountDramaFileUI();
+  setTimeout(mountDramaFileUI, 800);
+  setTimeout(mountDramaFileUI, 2000);
+  setInterval(() => {
+    if (g('bpInputCard') && !g('cts82PickDramaBtn')) mountDramaFileUI();
+  }, 1500);
+})();
+</script>
 </body>
 </html>
