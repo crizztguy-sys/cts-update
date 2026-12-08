@@ -17,14 +17,15 @@
     @keyframes ledFlow { 0% { background-position: 0% 0%, 0% 50%; } 50% { background-position: 0% 0%, 100% 50%; } 100% { background-position: 0% 0%, 0% 50%; } }
     .btn, input:not([type="range"]):not([type="checkbox"]), select, textarea, .panel-card, .cue-card, .ai-badge { border: 1.5px solid transparent; background-origin: border-box; background-clip: padding-box, border-box; background-size: 100% 100%, 300% 300%; animation: ledFlow 4.5s linear infinite; }
     body.no-led .btn, body.no-led input:not([type="range"]):not([type="checkbox"]), body.no-led select, body.no-led textarea, body.no-led .panel-card, body.no-led .cue-card, body.no-led .ai-badge { animation: none; border-color: var(--border); background-image: none; }
-    .btn { font-family: var(--font); background-image: linear-gradient(#210d13, #210d13), var(--led-grad); color: var(--text); padding: 8px 10px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; box-shadow: 0 2px 10px rgba(0,0,0,0.35); }
+    body.no-led input:not([type="range"]):not([type="checkbox"]), body.no-led select, body.no-led textarea, body.no-led .panel-card, body.no-led .cue-card, body.no-led .ai-badge { background-color: var(--surface); }
+    .btn { font-family: var(--font); background-color: #210d13; background-image: linear-gradient(#210d13, #210d13), var(--led-grad); color: var(--text); padding: 8px 10px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; box-shadow: 0 2px 10px rgba(0,0,0,0.35); }
     .btn:active { transform: scale(0.96); } .btn:disabled { opacity: 0.48; cursor: not-allowed; }
-    .btn-primary { background-image: linear-gradient(135deg, #b91c1c, #7f1d1d), var(--led-grad); color: #fff; }
-    .btn-gold { background-image: linear-gradient(135deg, #b45309, #78350f), var(--led-grad); color: #fff; }
-    .btn-red-soft { background-image: linear-gradient(135deg, #3b1019, #240910), var(--led-grad); color: #fecaca; }
-    .btn-green { background-image: linear-gradient(135deg, #065f46, #064e3b), var(--led-grad); color: #fff; }
-    .btn-amber { background-image: linear-gradient(135deg, #3b2007, #241305), var(--led-grad); color: #fde68a; }
-    .btn-red { background-image: linear-gradient(135deg, #4c0f19, #2d0910), var(--led-grad); color: #fecaca; }
+    .btn-primary { background-color: #991b1b; background-image: linear-gradient(135deg, #b91c1c, #7f1d1d), var(--led-grad); color: #fff; }
+    .btn-gold { background-color: #92400e; background-image: linear-gradient(135deg, #b45309, #78350f), var(--led-grad); color: #fff; }
+    .btn-red-soft { background-color: #2f0c14; background-image: linear-gradient(135deg, #3b1019, #240910), var(--led-grad); color: #fecaca; }
+    .btn-green { background-color: #064e3b; background-image: linear-gradient(135deg, #065f46, #064e3b), var(--led-grad); color: #fff; }
+    .btn-amber { background-color: #2f1906; background-image: linear-gradient(135deg, #3b2007, #241305), var(--led-grad); color: #fde68a; }
+    .btn-red { background-color: #3b0b14; background-image: linear-gradient(135deg, #4c0f19, #2d0910), var(--led-grad); color: #fecaca; }
     .btn-sm { padding: 4px 7px; font-size: 10.5px; border-radius: 7px; }
     input:not([type="range"]):not([type="checkbox"]), select, textarea { font-family: var(--font); background-image: linear-gradient(#0c0507, #0c0507), linear-gradient(120deg, rgba(239,68,68,0.65), rgba(245,158,11,0.65), rgba(16,185,129,0.65), rgba(6,182,212,0.65), rgba(168,85,247,0.65), rgba(239,68,68,0.65)); color: var(--text); border-radius: 8px; padding: 8px 10px; font-size: 13px; outline: none; width: 100%; }
     input:focus, select:focus, textarea:focus { background-image: linear-gradient(#12070a, #12070a), var(--led-grad); }
@@ -8447,10 +8448,20 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       for (let j = 0; j < w; j++) { const v = (pcm16[p + j] - mn) / 32768; rm += v * v; } if (Math.sqrt(rm / w) < 0.018) continue;
       const cs = new Float32Array(maxL + 1); let mc = 0;
       for (let l = minL; l <= maxL; l++) { let num = 0, d1 = 1e-9, d2 = 1e-9; for (let j = 0; j < w; j += 2) { const a = (pcm16[p + j] - mn) / 32768, b = (pcm16[p + j + l] - mn) / 32768; num += a * b; d1 += a * a; d2 += b * b; } cs[l] = num / Math.sqrt(d1 * d2); if (cs[l] > mc) mc = cs[l]; }
-      if (mc < 0.56) continue; const th = Math.max(0.54, mc * 0.88);
-      for (let l = minL + 1; l < maxL; l++) if (cs[l] >= th && cs[l] >= cs[l - 1] && cs[l] >= cs[l + 1]) { ps.push(sr / l); break; }
+      if (mc < 0.62) continue; const th = Math.max(0.58, mc * 0.88);
+      for (let l = minL + 1; l < maxL; l++) if (cs[l] >= th && cs[l] >= cs[l - 1] && cs[l] >= cs[l + 1]) {
+        let bestL = l;
+        if (l * 2 < maxL) {
+          let b2 = -1, bv = 0;
+          for (let k = Math.max(minL + 1, l * 2 - 3); k <= Math.min(maxL - 1, l * 2 + 3); k++) {
+            if (cs[k] >= cs[k - 1] && cs[k] >= cs[k + 1] && cs[k] > bv) { bv = cs[k]; b2 = k; }
+          }
+          if (b2 > 0 && bv >= Math.max(0.58, cs[l] * 0.85)) bestL = b2;
+        }
+        ps.push(sr / bestL); break;
+      }
     }
-    if (ps.length < 3) return null; ps.sort((a, b) => a - b); return ps[Math.floor(ps.length / 2)];
+    if (ps.length < 4) return null; ps.sort((a, b) => a - b); return ps[Math.floor(ps.length / 2)];
   }
   function normV13(v, txt, fb) {
     const s = String(v || '').toLowerCase().trim();
@@ -8546,10 +8557,27 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
             let s = Math.max(ps, abs ? rs : ps + rs); if (s > pe - 0.3) s = Math.max(ps, pE); if (i > 0 && s < pE && pE - s < 0.25) s = Math.min(pe - 0.35, pE + 0.02);
             if (isNaN(re)) re = (abs ? s : s - ps) + Math.max(1.0, Math.min(3.8, (tr || st).length / 13));
             let e = Math.min(pe, abs ? re : ps + re); if (e <= s + 0.4) e = Math.min(pe, s + 1.25);
-            let rl = normV13(x.voice || x.v, tr || st, pR); const hz = pitchHz(compact, s, e); if (hz) { if (rl !== 'sreymom' && hz >= (window.__ctsV54GetFemaleHz ? window.__ctsV54GetFemaleHz() : 188)) rl = 'sreymom'; else if (rl !== 'piseth' && hz <= 148) rl = 'piseth'; }
+            const rawV13 = String(x.voice || x.v || '').trim();
+            const hasTag13 = /^(m|f|male|female|piseth|sreymom)$/i.test(rawV13);
+            let rl = normV13(rawV13, tr || st, pR);
+            const fHz13 = window.__ctsV54GetFemaleHz ? window.__ctsV54GetFemaleHz() : 188;
+            const hz = pitchHz(compact, s, e);
+            let strongHz13 = false;
+            if (hz) {
+              const femTh = (hasTag13 && rl === 'piseth') ? Math.max(fHz13 + 16, 204) : fHz13;
+              const maleTh = (hasTag13 && rl === 'sreymom') ? 134 : 150;
+              if (hz >= femTh) { rl = 'sreymom'; if (hz >= Math.max(fHz13 + 16, 204)) strongHz13 = true; }
+              else if (hz <= maleTh) { rl = 'piseth'; if (hz <= 134) strongHz13 = true; }
+            }
             pR = rl; pE = e;
-            out.push({ id: Date.now() + Math.floor(Math.random() * 999999) + i + Math.round(ps * 10), start: +s.toFixed(2), end: +e.toFixed(2), _mouthStart: +s.toFixed(2), _mouthEnd: +e.toFixed(2), src: st, km: doTl ? (tr || st) : st, voice: rl, _audioVoice: rl, _audioVoice: rl, audioUrl: null });
+            out.push({ id: Date.now() + Math.floor(Math.random() * 999999) + i + Math.round(ps * 10), start: +s.toFixed(2), end: +e.toFixed(2), _mouthStart: +s.toFixed(2), _mouthEnd: +e.toFixed(2), src: st, km: doTl ? (tr || st) : st, voice: rl, _audioVoice: rl, _strongHz: strongHz13, audioUrl: null });
           }
+          for (let k = 1; k < out.length - 1; k++) {
+            if (out[k - 1].voice === out[k + 1].voice && out[k].voice !== out[k - 1].voice && !out[k]._strongHz && (out[k].end - out[k].start) <= 2.8 && ((out[k].start - out[k - 1].end) <= 0.70 || (out[k + 1].start - out[k].end) <= 0.70)) {
+              out[k].voice = out[k - 1].voice; out[k]._audioVoice = out[k - 1].voice;
+            }
+          }
+          for (let k = 0; k < out.length; k++) delete out[k]._strongHz;
           return out;
         }
 
@@ -26028,7 +26056,7 @@ if (typeof window.addLog !== 'function') {
   function to16k(ab){if(!ab)return null;const sr=ab.sampleRate,c0=ab.getChannelData(0),c1=ab.numberOfChannels>1?ab.getChannelData(1):null,r=sr/16000,n=Math.floor(c0.length/r),p16=new Int16Array(n);for(let i=0;i<n;i++){const a0=Math.floor(i*r),a1=Math.min(c0.length,Math.max(a0+1,Math.floor((i+1)*r)));let s=0;for(let j=a0;j<a1;j++)s+=c1?(c0[j]+c1[j])*0.5:c0[j];const v=Math.max(-1,Math.min(1,s/(a1-a0)));p16[i]=v<0?v*32768:v*32767;}return{sr:16000,pcm16:p16,dur:ab.duration};}
   function mkEnv(p16,sr){if(!p16||!p16.length)return null;const w=Math.max(1,Math.round(sr*0.02)),nW=Math.floor(p16.length/w),env=new Float32Array(nW),al=Math.exp(-2*Math.PI*280/sr);let px=0,py=0;const sm=[];for(let i=0;i<nW;i++){let s=0,b=i*w;for(let k=0;k<w;k++){const x=p16[b+k]/32768,y=al*(py+x-px);px=x;py=y;s+=y*y;}env[i]=Math.sqrt(s/w);if(i%4===0)sm.push(env[i]);}sm.sort((a,b)=>a-b);const nf=sm[Math.floor(sm.length*0.2)]||0.002,pk=sm[Math.floor(sm.length*0.92)]||0.02;return{env,nf,pk,dur:p16.length/sr,ok:pk>nf*1.8&&pk>0.004};}
   function getIslands(ev){if(!ev||!ev.ok)return[];const{env,nf,pk,dur}=ev,th=Math.max(nf*1.8,nf+(pk-nf)*0.14),nF=env.length,act=new Uint8Array(nF);for(let f=0;f<nF;f++)act[f]=env[f]>th?1:0;for(let f=0;f<nF;)if(!act[f]){let ge=f;while(ge<nF&&!act[ge])ge++;if(f>0&&ge<nF&&(ge-f)<=16)while(f<ge)act[f++]=1;f=ge;}else f++;const res=[];let inS=false,st=0;for(let i=0;i<nF;i++){if(act[i]&&!inS){inS=true;st=i;}else if(!act[i]&&inS){inS=false;const s=Math.max(0,st*0.02-0.04),e=Math.min(dur,i*0.02+0.04);if(e-s>=0.4)res.push({start:+s.toFixed(2),end:+e.toFixed(2)});}}if(inS){const s=Math.max(0,st*0.02-0.04);if(dur-s>=0.4)res.push({start:+s.toFixed(2),end:+dur.toFixed(2)});}return res;}
-  function estF0(cp,s,e){if(!cp||!cp.pcm16.length)return null;const{sr,pcm16}=cp,i0=Math.max(0,Math.floor(s*sr)),i1=Math.min(pcm16.length,Math.ceil(e*sr)),w=Math.round(sr*0.03),h=Math.round(sr*0.015),mL=Math.floor(sr/310),xL=Math.ceil(sr/85);if(i1-i0<w+xL)return null;const ps=[];for(let p=i0;p+w+xL<i1;p+=h){let mn=0,rm=0;for(let j=0;j<w;j++)mn+=pcm16[p+j];mn/=w;for(let j=0;j<w;j++){const v=(pcm16[p+j]-mn)/32768;rm+=v*v;}if(Math.sqrt(rm/w)<0.018)continue;const cs=new Float32Array(xL+1);let mc=0;for(let l=mL;l<=xL;l++){let n=0,d1=1e-9,d2=1e-9;for(let j=0;j<w;j+=2){const a=(pcm16[p+j]-mn)/32768,b=(pcm16[p+j+l]-mn)/32768;n+=a*b;d1+=a*a;d2+=b*b;}cs[l]=n/Math.sqrt(d1*d2);if(cs[l]>mc)mc=cs[l];}if(mc<0.56)continue;const th=Math.max(0.54,mc*0.88);for(let l=mL+1;l<xL;l++)if(cs[l]>=th&&cs[l]>=cs[l-1]&&cs[l]>=cs[l+1]){ps.push(sr/l);break;}}if(ps.length<3)return null;ps.sort((a,b)=>a-b);return ps[Math.floor(ps.length/2)];}
+  function estF0(cp,s,e){if(!cp||!cp.pcm16.length)return null;const{sr,pcm16}=cp,i0=Math.max(0,Math.floor(s*sr)),i1=Math.min(pcm16.length,Math.ceil(e*sr)),w=Math.round(sr*0.03),h=Math.round(sr*0.015),mL=Math.floor(sr/310),xL=Math.ceil(sr/85);if(i1-i0<w+xL)return null;const ps=[];for(let p=i0;p+w+xL<i1;p+=h){let mn=0,rm=0;for(let j=0;j<w;j++)mn+=pcm16[p+j];mn/=w;for(let j=0;j<w;j++){const v=(pcm16[p+j]-mn)/32768;rm+=v*v;}if(Math.sqrt(rm/w)<0.018)continue;const cs=new Float32Array(xL+1);let mc=0;for(let l=mL;l<=xL;l++){let n=0,d1=1e-9,d2=1e-9;for(let j=0;j<w;j+=2){const a=(pcm16[p+j]-mn)/32768,b=(pcm16[p+j+l]-mn)/32768;n+=a*b;d1+=a*a;d2+=b*b;}cs[l]=n/Math.sqrt(d1*d2);if(cs[l]>mc)mc=cs[l];}if(mc<0.62)continue;const th=Math.max(0.58,mc*0.88);for(let l=mL+1;l<xL;l++)if(cs[l]>=th&&cs[l]>=cs[l-1]&&cs[l]>=cs[l+1]){let bL=l;if(l*2<xL){let b2=-1,bv=0;for(let k=Math.max(mL+1,l*2-3);k<=Math.min(xL-1,l*2+3);k++){if(cs[k]>=cs[k-1]&&cs[k]>=cs[k+1]&&cs[k]>bv){bv=cs[k];b2=k;}}if(b2>0&&bv>=Math.max(0.58,cs[l]*0.85))bL=b2;}ps.push(sr/bL);break;}}if(ps.length<4)return null;ps.sort((a,b)=>a-b);return ps[Math.floor(ps.length/2)];}
   function snapOnset(list,ev,off=0){if(!ev||!ev.ok||!list.length)return;const{env,nf,pk}=ev,th=Math.max(nf*1.85,nf+(pk-nf)*0.14);for(let i=0;i<list.length;i++){const c=list[i],aS=c.start+off,aE=c.end+off,pL=i>0?(list[i-1].end+off+0.03):0,nL=i<list.length-1?(list[i+1].start+off-0.35):ev.dur;let sn=false;for(const rad of[0.45,1.0]){for(let w=Math.max(Math.floor(pL/0.02),Math.floor((aS-rad)/0.02));w<=Math.min(env.length-2,Math.ceil((aS+rad)/0.02));w++)if(env[w]>th&&env[w+1]>th*0.85){c.start=+Math.max(pL-off,(w*0.02-0.04)-off).toFixed(2);sn=true;break;}if(sn)break;}const mE=c.start+off+0.45;for(let w=Math.min(env.length-1,Math.floor(Math.min(nL,aE+0.55)/0.02));w>=Math.max(Math.ceil(mE/0.02),Math.floor((aE-0.45)/0.02));w--)if(env[w]>th*0.85){c.end=+Math.min(nL-off,Math.max(mE-off,((w+1)*0.02+0.04)-off)).toFixed(2);break;}if(c.end<=c.start+0.4)c.end=+(c.start+1.2).toFixed(2);c._mouthStart=c.start;c._mouthEnd=c.end;}}
 
   async function probe57(f){
@@ -26253,11 +26281,16 @@ if (typeof window.addLog !== 'function') {
               let rs=parseFlexTime(it.start),re=parseFlexTime(it.end);
               if(isNaN(rs)||(k>0&&rs===0))rs=pE+0.04;rs=Math.max(0,Math.min(sDur-0.35,rs));if(k>0&&rs<pE&&pE-rs<0.25)rs=Math.min(sDur-0.35,pE+0.02);
               if(isNaN(re)||re<=rs+0.35)re=rs+Math.max(1.0,Math.min(3.8,(tT||sT).length/13));re=Math.min(sDur,Math.max(rs+0.4,re));pE=re;
-              const g=String(it.g||it.voice||'').toUpperCase();let vc=(g==='F'||g==='SREYMOM'||g==='FEMALE')?'sreymom':((g==='M'||g==='PISETH'||g==='MALE')?'piseth':pV);
-              if(pp?.cp){const hz=estF0(pp.cp,rs,re);if(hz&&hz>=fHz)vc='sreymom';else if(hz&&hz<=150)vc='piseth';}pV=vc;
+              const g=String(it.g||it.voice||'').toUpperCase();
+              const hasTag=(g==='F'||g==='SREYMOM'||g==='FEMALE'||g==='M'||g==='PISETH'||g==='MALE');
+              let vc=(g==='F'||g==='SREYMOM'||g==='FEMALE')?'sreymom':((g==='M'||g==='PISETH'||g==='MALE')?'piseth':pV);
+              let shz=false;
+              if(pp?.cp){const hz=estF0(pp.cp,rs,re);if(hz){const fTh=(hasTag&&vc==='piseth')?Math.max(fHz+16,204):fHz,mTh=(hasTag&&vc==='sreymom')?134:150;if(hz>=fTh){vc='sreymom';if(hz>=Math.max(fHz+16,204))shz=true;}else if(hz<=mTh){vc='piseth';if(hz<=134)shz=true;}}}pV=vc;
               const aS=+Math.max(0,(ch.t-pt.start)+rs).toFixed(2),aE=+Math.min(pDur,(ch.t-pt.start)+re).toFixed(2);
-              out.push({id:Date.now()+ci*1000+k,start:aS,end:aE,_ls:rs,_le:re,dur:+(aE-aS).toFixed(2),src:sT,km:tT,voice:vc,audioBlob:null});
+              out.push({id:Date.now()+ci*1000+k,start:aS,end:aE,_ls:rs,_le:re,dur:+(aE-aS).toFixed(2),src:sT,km:tT,voice:vc,_shz:shz,audioBlob:null});
             }
+            for(let k=1;k<out.length-1;k++){if(out[k-1].voice===out[k+1].voice&&out[k].voice!==out[k-1].voice&&!out[k]._shz&&out[k].dur<=2.8&&((out[k].start-out[k-1].end)<=0.70||(out[k+1].start-out[k].end)<=0.70))out[k].voice=out[k-1].voice;}
+            for(let k=0;k<out.length;k++)delete out[k]._shz;
             if(pp?.env&&out.length){const tl=out.map(x=>({start:x._ls,end:x._le}));snapOnset(tl,pp.env,0);for(let k=0;k<out.length;k++){out[k].start=+Math.max(0,(ch.t-pt.start)+tl[k].start).toFixed(2);out[k].end=+Math.min(pDur,Math.max(out[k].start+0.38,(ch.t-pt.start)+tl[k].end)).toFixed(2);out[k].dur=+(out[k].end-out[k].start).toFixed(2);}}
             const cS0=ch.coreT-pt.start,cE0=ch.coreEnd-pt.start;
             res1[ci]=out.filter(x=>{const md=(x.start+x.end)*0.5;return (ci===0||md>=cS0)&&(ch.coreEnd>=pt.end||md<cE0);});
