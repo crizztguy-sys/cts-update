@@ -26192,12 +26192,14 @@ if (typeof window.addLog !== 'function') {
     const prevState={cues:Array.isArray(cues)?cues:[],url:vidBlobUrl,sz:vidFileSize,rf:window.__ctsRawVideoFile,hdr:document.getElementById('vidHeaderStatus')?.textContent||''};
 
     try{
-      for(let i=0;i<parts.length&&!bStop;i++){
+      const startSel=document.getElementById('cts75BatchStartSel');
+      const startIdx=Math.max(0,Math.min(parts.length-1,parseInt(startSel?.value||'0',10)||0));
+      for(let i=startIdx;i<parts.length&&!bStop;i++){
         const p=parts[i];
         if(pTxt)pTxt.textContent='⚡ កំពុង Export ភាគ '+(i+1)+'/'+parts.length+' (រៀបចំ...)';
         if(pPct)pPct.textContent='0%';if(pFill)pFill.style.width='0%';
 
-        if(i>0)revokeCur();
+        if(i>startIdx)revokeCur();
         try{if(typeof pausePlayback==='function')pausePlayback();}catch{}
         vidBlobUrl=URL.createObjectURL(p.videoBlob);
         vidFileSize=p.videoBlob.size;
@@ -26277,6 +26279,10 @@ if (typeof window.addLog !== 'function') {
         <b style="font-size:12px;color:#fde68a;">🎬 Export វីដេអូភាគ Big Project</b>
         <button type="button" id="cts75BatchCfgBtn" class="btn btn-sm" style="font-size:10.5px;">⚙️ កំណត់ / ១ ភាគ</button>
       </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:11px;color:#cbd5e1;">
+        <span>▶️ ចាប់ផ្តើមពីភាគ៖</span>
+        <select id="cts75BatchStartSel" style="flex:1;min-width:140px;background:#0f172a;color:#fde68a;border:1px solid rgba(251,191,36,0.38);border-radius:7px;padding:4px 7px;font-size:11px;font-weight:700;"><option value="0">ភាគ #1 (ពីដើម)</option></select>
+      </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
         <button type="button" id="cts75BatchAllBtn" class="btn btn-sm btn-primary" style="flex:1;min-width:160px;font-weight:800;">🚀 Export ទាំងអស់ (គ្រប់ភាគ Done)</button>
         <button type="button" id="cts75BatchStopBtn" class="btn btn-sm btn-red" style="display:none;">⏹️ បញ្ឈប់</button>
@@ -26291,6 +26297,14 @@ if (typeof window.addLog !== 'function') {
     document.getElementById('cts75BatchCfgBtn').onclick=()=>{try{if(typeof openExportVideoModal==='function')openExportVideoModal();}catch{}};
     document.getElementById('cts75BatchAllBtn').onclick=runBatchExport75;
     document.getElementById('cts75BatchStopBtn').onclick=()=>{bStop=true;try{if(typeof cancelVideoExport==='function')cancelVideoExport();}catch{}};
+    const refreshStartSel=async()=>{
+      const sel=document.getElementById('cts75BatchStartSel');if(!sel)return;
+      const pts=await getDoneParts().catch(()=>[]);
+      const prev=sel.value;
+      sel.innerHTML=pts.length?pts.map((pt,ix)=>'<option value="'+ix+'">ចាប់ផ្តើមពី ភាគ #'+(pt.partIndex+1)+' ('+pts.length+' ភាគ)</option>').join(''):'<option value="0">ភាគ #1 (ពីដើម)</option>';
+      if(prev&&parseInt(prev,10)<pts.length)sel.value=prev;
+    };
+    refreshStartSel();setInterval(()=>{if(document.getElementById('cts75BatchBox')?.offsetParent)refreshStartSel();},3500);
   }
   mountBatch75();setTimeout(mountBatch75,1000);setTimeout(mountBatch75,2500);
 })();
