@@ -15290,10 +15290,11 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
 
   // Refresh checkboxes whenever Export Modal opens
   const _origOpenExp19 = window.openExportVideoModal;
-  window.openExportVideoModal = function() {
-    if (_origOpenExp19) _origOpenExp19();
-    syncVisualMasterState();
-  };
+window.openExportVideoModal = function() {
+  if (_origOpenExp19) _origOpenExp19();
+  syncVisualMasterState();
+  try { if (typeof window.__ctsRestoreExpToggles76 === 'function') window.__ctsRestoreExpToggles76(); } catch {}
+};
 
   // Enforce Master Switch cleanly when Worker Export starts (zero interference with Worker speed or quality!)
   const _PrevWorker19 = window.Worker;
@@ -26465,6 +26466,28 @@ if (typeof window.addLog !== 'function') {
   }
 
   function collectPresetData(){
+  const rec = _origCollectPresetData76();
+  try {
+    if (rec && rec.exp) {
+      if (rec.dom) {
+        rec.dom.subOn = rec.exp.expIncSub !== false;
+        rec.dom.blurOn = rec.exp.expIncBlur !== false;
+        rec.dom.wmVisible = rec.exp.expIncLogo !== false;
+      }
+      if (rec.proToggles) rec.proToggles.crMasterOn = Boolean(rec.exp.expIncCopyright);
+      if (rec.proDesign) {
+        rec.proDesign.crCinema = Boolean(rec.exp.expIncCinemaFrame);
+        rec.proDesign.tickerOn = Boolean(rec.exp.expIncTicker);
+        rec.proDesign.sponsorOn = Boolean(rec.exp.expIncSponsor);
+      }
+      if (rec.widgetMap && typeof window.__ctsSyncWidgetMapFromExp76 === 'function') {
+        window.__ctsSyncWidgetMapFromExp76(rec.widgetMap, rec.exp);
+      }
+    }
+  } catch {}
+  return rec;
+}
+function _origCollectPresetData76(){
     const proSaved = sGet('cts_king_pro_design', {}) || {};
     const proLive = (window.__ctsPro && typeof window.__ctsPro === 'object') ? window.__ctsPro : {};
     const proDesign = Object.assign({}, proSaved, proLive);
@@ -26784,9 +26807,9 @@ if (typeof window.addLog !== 'function') {
     }
 
     syncVisualStateOnly(d);
-    // Re-sync after cts-v74-widget-toggle's 50ms init timer so Preview stays 100% locked to Preset!
-    setTimeout(() => syncVisualStateOnly(d), 85);
-    setTimeout(() => syncVisualStateOnly(d), 180);
+  try { if (typeof window.__ctsLockPresetExp76 === 'function') window.__ctsLockPresetExp76(d); } catch {}
+  setTimeout(() => { syncVisualStateOnly(d); try { if (typeof window.__ctsLockPresetExp76 === 'function') window.__ctsLockPresetExp76(d); } catch {} }, 90);
+  setTimeout(() => { syncVisualStateOnly(d); try { if (typeof window.__ctsLockPresetExp76 === 'function') window.__ctsLockPresetExp76(d); } catch {} }, 190);
 
     mountPresetUI();
     setActiveMeta(rec);
@@ -27321,7 +27344,200 @@ if (typeof window.addLog !== 'function') {
     if (changed) syncAllBars();
   }
 
-  window.__cts76PresetMgr = { openPresetModal, openBatchPresetPickerModal, previewPresetOnDesign, collectPresetData, applyPresetData, syncAllBars };
+  /* CTS v7.6 Unified 2-Way Toggle & Preset Lock */
+(function(){
+  const EXP_KEY = 'cts_exp_toggles_v1';
+  const EXP_IDS = ['expLoopBgVid','expSaveToDisk','expIncSub','expIncBlur','expIncAudio','expIncLogo','expIncCopyright','expIncCinemaFrame','expIncTicker','expIncSponsor'];
+  const g = id => document.getElementById(id);
+  const paintQ = (bid, on) => {
+    const b = g(bid); if (!b) return;
+    const lbl = b.textContent.replace(/^[✓✕]\s*/, '');
+    b.textContent = (on ? '✓ ' : '✕ ') + lbl;
+    b.style.borderColor = on ? 'rgba(52,211,153,0.5)' : 'rgba(239,68,68,0.45)';
+    b.style.color = on ? '#6ee7b7' : '#fca5a5';
+    b.style.background = on ? 'rgba(16,185,129,0.12)' : 'rgba(127,29,29,0.22)';
+  };
+  const saveExpToggles = () => {
+    try {
+      const obj = {};
+      EXP_IDS.forEach(id => { const el = g(id); if (el) obj[id] = Boolean(el.checked); });
+      localStorage.setItem(EXP_KEY, JSON.stringify(obj));
+    } catch {}
+  };
+  const matchWidgetKey = (k, expId) => {
+    k = String(k || '').toLowerCase();
+    if (expId === 'expIncBlur') return /blur|ព្រិល/.test(k);
+    if (expId === 'expIncSub') return (/\bsub|subtitle|អក្សរ/.test(k) && !/viral|thumb/.test(k));
+    if (expId === 'expIncLogo') return /logo|watermark|ឡូហ្គោ/.test(k);
+    if (expId === 'expIncCopyright') return /copyright|ការពារ/.test(k);
+    if (expId === 'expIncCinemaFrame') return /cinema|ស៊ុមមាស/.test(k);
+    if (expId === 'expIncTicker') return /ticker|textរត់|រត់/.test(k);
+    if (expId === 'expIncSponsor') return /sponsor|ឧបត្ថម្ភ/.test(k);
+    if (expId === 'expIncAudio') return (k !== 'ed_canvas' && /audio|bgm|ភ្លេង|សំឡេង/.test(k));
+    return false;
+  };
+  const syncWidgetUI = (expId, on) => {
+    try {
+      const m = JSON.parse(localStorage.getItem('cts_widget_enabled_map') || '{}') || {};
+      let changed = false;
+      Object.keys(m).forEach(k => { if (matchWidgetKey(k, expId)) { m[k] = on; changed = true; } });
+      document.querySelectorAll('[data-wen]').forEach(chk => {
+        const lbl = chk.closest('label');
+        const card = chk.closest('.panel-card, .v48-w-card, [data-wid]') || chk.parentElement?.parentElement;
+        const txt = ((chk.getAttribute('data-wid') || '') + ' ' + (card?.querySelector('.panel-title, b, strong')?.textContent || '')).toLowerCase();
+        if (matchWidgetKey(txt, expId)) {
+          chk.checked = on;
+          const sp = lbl?.querySelector('span'); if (sp) sp.textContent = on ? 'ប្រើ' : 'បិទ';
+          if (lbl) {
+            lbl.style.background = on ? 'rgba(16,185,129,0.16)' : 'rgba(127,29,29,0.28)';
+            lbl.style.borderColor = on ? 'rgba(52,211,153,0.5)' : 'rgba(239,68,68,0.45)';
+            lbl.style.color = on ? '#6ee7b7' : '#fca5a5';
+          }
+          const uid = chk.getAttribute('data-uid'), body = uid ? g(uid + '-body') : null;
+          if (body) body.style.opacity = on ? '1' : '0.42';
+          const wid = chk.getAttribute('data-wid');
+          if (wid) { m[wid] = on; changed = true; }
+        }
+      });
+      if (changed) localStorage.setItem('cts_widget_enabled_map', JSON.stringify(m));
+    } catch {}
+  };
+  const pushExpToEdit = (id, on) => {
+    if (id === 'expIncSub') {
+      const s = g('subOverlay'), sb = g('subToggleBtn');
+      if (s) s.style.display = on ? '' : 'none';
+      if (sb) { sb.textContent = on ? 'បើក' : 'បិទ'; sb.classList.toggle('btn-red-soft', on); }
+      paintQ('cts69q_sub', on);
+    } else if (id === 'expIncBlur') {
+      const bb = g('blurBox'), bbtn = g('blurToggleBtn');
+      if (bb) bb.classList.toggle('on', on);
+      if (bbtn) { bbtn.textContent = on ? 'បើក' : 'បិទ'; bbtn.classList.toggle('btn-red-soft', on); }
+      paintQ('cts69q_blur', on);
+    } else if (id === 'expIncLogo') {
+      const w = g('wmOverlay'); if (w) w.style.display = on ? '' : 'none';
+      paintQ('cts69q_logo', on);
+    } else if (id === 'expIncCopyright') {
+      const mc = g('proCrMasterChk');
+      if (mc && mc.checked !== on) { mc.checked = on; mc.dispatchEvent(new Event('change', { bubbles: true })); }
+      paintQ('cts69q_cr', on);
+    } else if (id === 'expIncCinemaFrame') {
+      if (window.__ctsPro) window.__ctsPro.crCinema = on;
+      const pc = g('proCrCinema'); if (pc) pc.checked = on;
+      const mask = g('ctsCinemaFrameMask'); if (mask) mask.style.display = (on && g('expIncCopyright')?.checked !== false) ? 'block' : 'none';
+    } else if (id === 'expIncTicker') {
+      if (window.__ctsPro) window.__ctsPro.tickerOn = on;
+      const pt = g('proTickerOn'), tk = g('ctsTickerOverlay');
+      if (pt) pt.checked = on;
+      if (tk) tk.style.display = on ? 'flex' : 'none';
+      paintQ('cts69q_tk', on);
+    } else if (id === 'expIncSponsor') {
+      if (window.__ctsPro) window.__ctsPro.sponsorOn = on;
+      const ps = g('proSponsorOn'), sp = g('ctsSponsorOverlay');
+      if (ps) ps.checked = on;
+      if (sp) sp.style.display = on ? 'block' : 'none';
+      paintQ('cts69q_sp', on);
+    }
+    syncWidgetUI(id, on);
+    try { if (typeof window.__ctsSavePro === 'function') window.__ctsSavePro(); } catch {}
+  };
+  window.__ctsSyncWidgetMapFromExp76 = function(wmap, exp) {
+    if (!wmap || !exp) return;
+    Object.keys(wmap).forEach(k => {
+      EXP_IDS.forEach(eid => { if (eid in exp && matchWidgetKey(k, eid)) wmap[k] = Boolean(exp[eid]); });
+    });
+    try {
+      const cur = JSON.parse(localStorage.getItem('cts_widget_enabled_map') || '{}') || {};
+      Object.assign(wmap, cur);
+      Object.keys(wmap).forEach(k => {
+        EXP_IDS.forEach(eid => { if (eid in exp && matchWidgetKey(k, eid)) wmap[k] = Boolean(exp[eid]); });
+      });
+    } catch {}
+  };
+  window.__ctsRestoreExpToggles76 = function() {
+    try {
+      const raw = localStorage.getItem(EXP_KEY);
+      if (!raw) return;
+      const obj = JSON.parse(raw);
+      if (!obj || typeof obj !== 'object') return;
+      EXP_IDS.forEach(id => {
+        if (typeof obj[id] === 'boolean') {
+          const el = g(id); if (el) el.checked = obj[id];
+          pushExpToEdit(id, obj[id]);
+        }
+      });
+    } catch {}
+  };
+  window.__ctsLockPresetExp76 = function(d) {
+    if (!d || !d.exp) return;
+    const ex = d.exp;
+    EXP_IDS.forEach(id => {
+      if (typeof ex[id] === 'boolean') {
+        const el = g(id); if (el) el.checked = ex[id];
+        pushExpToEdit(id, ex[id]);
+      }
+    });
+    saveExpToggles();
+  };
+  const bindAll = () => {
+    EXP_IDS.forEach(id => {
+      const el = g(id);
+      if (!el || el.dataset.ctsExp76Bound) return;
+      el.dataset.ctsExp76Bound = '1';
+      el.addEventListener('change', () => {
+        pushExpToEdit(id, Boolean(el.checked));
+        saveExpToggles();
+      });
+    });
+  };
+  if (typeof window.__ctsBindWidgetChk === 'function' && !window.__ctsBindWidgetChk._cts76Wrapped) {
+    const _origBind = window.__ctsBindWidgetChk;
+    window.__ctsBindWidgetChk = function(slot, list, getIdTitle) {
+      _origBind(slot, list, getIdTitle);
+      if (!slot) return;
+      slot.querySelectorAll('[data-wen]').forEach(chk => {
+        if (chk.dataset.cts76W) return;
+        chk.dataset.cts76W = '1';
+        chk.addEventListener('change', () => setTimeout(saveExpToggles, 20));
+      });
+    };
+    window.__ctsBindWidgetChk._cts76Wrapped = true;
+  }
+  document.addEventListener('click', e => {
+    const btn = e.target?.closest?.('#subToggleBtn, #blurToggleBtn, #cts69q_blur, #cts69q_sub, #cts69q_logo, #cts69q_tk, #cts69q_cr, #cts69q_sp, #proCrQuickToggleBtn');
+    if (!btn) return;
+    setTimeout(() => {
+      if (btn.id === 'subToggleBtn' || btn.id === 'cts69q_sub') {
+        const s = g('subOverlay'), on = s ? s.style.display !== 'none' : true;
+        const eSub = g('expIncSub'); if (eSub) eSub.checked = on;
+        syncWidgetUI('expIncSub', on);
+      } else if (btn.id === 'blurToggleBtn' || btn.id === 'cts69q_blur') {
+        const bb = g('blurBox'), on = bb ? bb.classList.contains('on') : false;
+        const eBlur = g('expIncBlur'); if (eBlur) eBlur.checked = on;
+        syncWidgetUI('expIncBlur', on);
+      } else if (btn.id === 'cts69q_logo') {
+        const w = g('wmOverlay'), on = w ? w.style.display !== 'none' : true;
+        const eLogo = g('expIncLogo'); if (eLogo) eLogo.checked = on;
+        syncWidgetUI('expIncLogo', on);
+      } else if (btn.id === 'cts69q_tk') {
+        const on = Boolean(window.__ctsPro?.tickerOn);
+        const eTk = g('expIncTicker'); if (eTk) eTk.checked = on;
+        syncWidgetUI('expIncTicker', on);
+      } else if (btn.id === 'cts69q_sp') {
+        const on = Boolean(window.__ctsPro?.sponsorOn);
+        const eSp = g('expIncSponsor'); if (eSp) eSp.checked = on;
+        syncWidgetUI('expIncSponsor', on);
+      } else if (btn.id === 'cts69q_cr' || btn.id === 'proCrQuickToggleBtn') {
+        const on = Boolean(g('proCrMasterChk')?.checked);
+        const eCr = g('expIncCopyright'); if (eCr) eCr.checked = on;
+        syncWidgetUI('expIncCopyright', on);
+      }
+      saveExpToggles();
+    }, 35);
+  });
+  bindAll();
+  setTimeout(() => { bindAll(); window.__ctsRestoreExpToggles76(); }, 260);
+})();
+window.__cts76PresetMgr = { openPresetModal, openBatchPresetPickerModal, previewPresetOnDesign, collectPresetData, applyPresetData, syncAllBars };
   mountPresetUI();
   setTimeout(mountPresetUI, 900);
   setTimeout(mountPresetUI, 2000);
