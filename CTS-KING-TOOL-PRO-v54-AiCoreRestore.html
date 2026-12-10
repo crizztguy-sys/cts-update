@@ -13858,17 +13858,19 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
           const sx = Math.max(0, bx - pad), sy = Math.max(0, by - pad);
           const ex = Math.min(cw, bx + bw + pad), ey = Math.min(ch, by + bh + pad);
           const sw = Math.max(8, ex - sx), sh = Math.max(8, ey - sy);
-          if (!blurTmpCvs) blurTmpCvs = new OffscreenCanvas(sw, sh);
-          if (blurTmpCvs.width !== sw || blurTmpCvs.height !== sh) { blurTmpCvs.width = sw; blurTmpCvs.height = sh; }
-          const btx = blurTmpCvs.getContext('2d');
-          btx.clearRect(0, 0, sw, sh);
-          btx.filter = 'blur(' + rad + 'px)';
-          btx.drawImage(ctx.canvas, sx, sy, sw, sh, 0, 0, sw, sh);
-          btx.filter = 'none';
-          ctx.beginPath();
-          if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 10); else ctx.rect(bx, by, bw, bh);
-          ctx.clip();
-          ctx.drawImage(blurTmpCvs, bx - sx, by - sy, bw, bh, bx, by, bw, bh);
+  const bScale = 0.25, dw = Math.max(8, Math.round(sw * bScale)), dh = Math.max(8, Math.round(sh * bScale));
+  if (!blurTmpCvs) blurTmpCvs = new OffscreenCanvas(dw, dh);
+  if (blurTmpCvs.width !== dw || blurTmpCvs.height !== dh) { blurTmpCvs.width = dw; blurTmpCvs.height = dh; }
+  const btx = blurTmpCvs.getContext('2d');
+  btx.clearRect(0, 0, dw, dh);
+  btx.filter = 'blur(' + Math.max(1.5, rad * bScale).toFixed(1) + 'px)';
+  btx.drawImage(ctx.canvas, sx, sy, sw, sh, 0, 0, dw, dh);
+  btx.filter = 'none';
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 10); else ctx.rect(bx, by, bw, bh);
+  ctx.clip();
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(blurTmpCvs, (bx - sx) * bScale, (by - sy) * bScale, bw * bScale, bh * bScale, bx, by, bw, bh);
           ctx.fillStyle = bst === 'frosted' ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.06)';
           ctx.fillRect(bx, by, bw, bh);
           ctx.strokeStyle = 'rgba(255,255,255,0.18)';
@@ -14051,14 +14053,19 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
     }
 
     async function pickZeroBFrameVCfg(cw, ch, fps, is1080) {
-        const w = cw & ~1, h = ch & ~1, bitrate = is1080 ? 12000000 : 7000000;
+        const w = cw & ~1, h = ch & ~1, bitrate = is1080 ? 4800000 : 2500000;
         const codecs = is1080 ? ['avc1.4d002a', 'avc1.64002a', 'avc1.42002a', 'avc1.42E02a', 'avc1.4d0028', 'avc1.420028'] : ['avc1.4d001f', 'avc1.64001f', 'avc1.42001f', 'avc1.42E01F', 'avc1.4d0028', 'avc1.420028'];
         for (const hw of ['prefer-hardware', 'no-preference', 'prefer-software']) {
           for (const codec of codecs) {
-            const cfg2 = { codec, width: w, height: h, bitrate, framerate: fps, hardwareAcceleration: hw };
-            try { if ((await VideoEncoder.isConfigSupported(cfg2))?.supported) return cfg2; } catch {}
             const cfg = { codec, width: w, height: h, bitrate, bitrateMode: 'variable', framerate: fps, latencyMode: 'realtime', hardwareAcceleration: hw };
-            try { if ((await VideoEncoder.isConfigSupported(cfg))?.supported) return cfg; } catch {}
+      const cfg2 = { codec, width: w, height: h, bitrate, framerate: fps, hardwareAcceleration: hw };
+      if (hw === 'prefer-hardware') {
+        try { if ((await VideoEncoder.isConfigSupported(cfg))?.supported) return cfg; } catch {}
+        try { if ((await VideoEncoder.isConfigSupported(cfg2))?.supported) return cfg2; } catch {}
+      } else {
+        try { if ((await VideoEncoder.isConfigSupported(cfg2))?.supported) return cfg2; } catch {}
+        try { if ((await VideoEncoder.isConfigSupported(cfg))?.supported) return cfg; } catch {}
+      }
           }
         }
         return null;
@@ -14241,8 +14248,8 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
 
       await openPart(0);
       const decodedFrames = [];
-      let dErr = null, feedDone = false, decodedIdx = 0, encodedInPart = 0, totalEncoded = 0, partBaseTsUs = null, prevTs = -1;
-      const decoder = new VideoDecoder({ output: frame => { decodedFrames.push(frame); }, error: e => { dErr = e; } });
+      let dErr = null, feedDone = false, decodedIdx = 0, encodedInPart = 0, totalEncoded = 0, partBaseTsUs = null, prevTs = -1, lastWorkerBeat = performance.now();
+  const decoder = new VideoDecoder({ output: frame => { lastWorkerBeat = performance.now(); decodedFrames.push(frame); }, error: e => { dErr = e; } });
       decoder.configure(decCfg);
 
       const feedPromise = (async () => {
@@ -14250,14 +14257,14 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
           const loopOffsetUs = Math.round(loopIdx * srcDur * 1e6);
           let i = 0;
           while (i < samples.length && !aborted && !dErr && !vErr) {
-            while ((decoder.decodeQueueSize >= 8 || decodedFrames.length >= 4) && !aborted && !dErr && !vErr) await fastYield();
+            while ((decoder.decodeQueueSize >= 8 || decodedFrames.length >= 4) && !aborted && !dErr && !vErr) { if (performance.now() - lastWorkerBeat > 25000) { vErr = new Error('Decoder stalled'); break; } await fastYield(); }
             if (aborted || dErr || vErr) break;
             const s0 = samples[i], winStart = s0.offset, winEnd = Math.min(rawFile.size, Math.max(winStart + 2 * 1024 * 1024, s0.offset + s0.size));
             const buf = await rawFile.slice(winStart, winEnd).arrayBuffer();
             while (i < samples.length && !aborted && !dErr && !vErr) {
               const s = samples[i];
               if (s.offset < winStart || s.offset + s.size > winEnd) break;
-              while ((decoder.decodeQueueSize >= 8 || decodedFrames.length >= 4) && !aborted && !dErr && !vErr) await fastYield();
+              while ((decoder.decodeQueueSize >= 8 || decodedFrames.length >= 4) && !aborted && !dErr && !vErr) { if (performance.now() - lastWorkerBeat > 25000) { vErr = new Error('Decoder stalled'); break; } await fastYield(); }
               if (aborted || dErr || vErr) break;
               const ctsVal = Number.isFinite(s.cts) ? s.cts : s.dts; const tsUs = loopOffsetUs + Math.round((ctsVal / s.timescale) * 1e6);
               if (tsUs / 1e6 >= renderDur + 0.5) { i = samples.length; break; }
@@ -14273,7 +14280,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
 
       let lastRenderedTSec = 0;
       while ((!feedDone || decodedFrames.length > 0) && !aborted && !dErr && !vErr) {
-        if (!decodedFrames.length) { await fastYield(); continue; }
+        if (!decodedFrames.length) { if (performance.now() - lastWorkerBeat > 25000) { vErr = new Error('Decode feed stalled'); break; } await fastYield(); continue; }
         const frame = decodedFrames.shift();
         const rawUs = frame.timestamp, tSec = Math.max(0, rawUs / 1e6), curIdx = decodedIdx++;
         if (tSec >= renderDur) { frame.close(); continue; }
@@ -14287,14 +14294,14 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         frame.close();
         lastRenderedTSec = tSec;
 
-        while (videoEncoder.encodeQueueSize >= 3 && !aborted && !vErr) await fastYield();
+        while (videoEncoder.encodeQueueSize >= 3 && !aborted && !vErr) { if (performance.now() - lastWorkerBeat > 25000) { vErr = new Error('Encoder stalled'); break; } await fastYield(); }
         if (aborted || vErr) break;
         if (partBaseTsUs === null) partBaseTsUs = rawUs;
         const minStepUs=Math.round(frameDurUs*0.72); const ts=prevTs<0?0:Math.max(prevTs+minStepUs,Math.round(rawUs-partBaseTsUs));
         prevTs = ts;
         const vf = new VideoFrame(canvas, { timestamp: ts, duration: frameDurUs });
         try { videoEncoder.encode(vf, { keyFrame: encodedInPart % (Math.round(outFps) * 2) === 0 }); } finally { vf.close(); }
-        encodedInPart++; totalEncoded++;
+        encodedInPart++; totalEncoded++; lastWorkerBeat = performance.now();
 
         if (totalEncoded % 240 === 0) await new Promise(r => setTimeout(r, 12));
           if (totalEncoded % 12 === 0) {
@@ -14306,7 +14313,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       if (!aborted && !dErr && !vErr && totalEncoded >= 2 && lastRenderedTSec < partEnd - (1 / outFps)) {
         let padT = lastRenderedTSec + (1 / outFps);
         while (padT < partEnd && !aborted && !vErr) {
-          while (videoEncoder.encodeQueueSize >= 3 && !aborted && !vErr) await fastYield();
+          while (videoEncoder.encodeQueueSize >= 3 && !aborted && !vErr) { if (performance.now() - lastWorkerBeat > 25000) { vErr = new Error('Encoder stalled'); break; } await fastYield(); }
           if (aborted || vErr) break;
           const ts = Math.max(prevTs + 5000, Math.round((padT - partStart) * 1e6)); prevTs = ts;
           const vf = new VideoFrame(canvas, { timestamp: ts, duration: frameDurUs });
@@ -14318,9 +14325,10 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       await feedPromise;
       while (decodedFrames.length) { try { decodedFrames.shift().close(); } catch {} }
       if (dErr || vErr || totalEncoded < 2) {
-        try { videoEncoder?.close(); } catch {}
-        try { audioEncoder?.close(); } catch {}
-        return self.postMessage({ type: 'fallback', reason: dErr?.message || vErr?.message || 'Decode err' });
+    try { videoEncoder?.close(); } catch {}
+    try { audioEncoder?.close(); } catch {}
+    try { if (opfsA) opfsA.close(); } catch {}
+    return self.postMessage({ type: 'fallback', reason: dErr?.message || vErr?.message || 'Decode err' });
       }
       await closePart(currentPart);
       if (!aborted) self.postMessage({ type: 'done' });
@@ -14543,11 +14551,26 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
     };
 
     try {
-      const res = await new Promise(resolve => {
-        const pendingPartSaves = [];
+      window.__ctsLastExportOk76 = false;
+  const res = await new Promise(resolve => {
+    const pendingPartSaves = [];
+    let lastBeat16 = Date.now(), isSaving16 = false, settled16 = false;
+    const finishRes = val => {
+      if (settled16) return; settled16 = true;
+      clearInterval(wd16);
+      resolve(val);
+    };
+    const wd16 = setInterval(() => {
+      if (settled16 || isSaving16 || exportAbort) return;
+      if (Date.now() - lastBeat16 > 38000) {
+        try { worker.terminate(); } catch {}
+        finishRes({ ok: false, error: 'Export stalled (auto-recover)' });
+      }
+    }, 2500);
         worker.onmessage = e => {
           const m = e.data;
-          if (m.type === 'prog') {
+          lastBeat16 = Date.now();
+      if (m.type === 'prog') {
               if (typeof window.__ctsOnBatchProg === 'function') window.__ctsOnBatchProg(m);
             document.getElementById('expProgPct').textContent = m.pct + '%';
             document.getElementById('expProgFill').style.width = m.pct + '%';
@@ -14563,6 +14586,8 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
             })();
           } else if (m.type === 'partDone') {
             pendingPartSaves.push((async () => {
+          isSaving16 = true;
+          try {
               const blob = m.file ? m.file : new Blob([m.buffer], { type: 'video/mp4' });
               const fname = 'cts-king-pro-' + (m.numParts > 1 ? 'part' + (m.pIdx + 1) + '-' : '') + Date.now() + '.mp4';
               if (saveToDisk) {
@@ -14579,14 +14604,15 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
               const lbl = (m.numParts > 1 ? 'ភាគ ' + (m.pIdx + 1) + '/' + m.numParts : 'វីដេអូពេញ') + ' (' + fmtTime(m.partDur) + ')';
               const url = appendExportPartRow(partsList, lbl, blob, fname, 'video/mp4', 'p' + m.pIdx);
               if (m.pIdx === 0) { const pv = document.getElementById('expPreviewVideo'); if (blob.size <= 25 * 1024 * 1024) { pv.style.display = 'block'; pv.src = url; } else pv.style.display = 'none'; }
-            })());
-          } else if (m.type === 'done') {
-            Promise.allSettled(pendingPartSaves).then(() => resolve({ ok: true }));
-          }
-          else if (m.type === 'fallback') resolve({ ok: false, fallback: true, reason: m.reason });
-          else if (m.type === 'error') resolve({ ok: false, error: m.msg });
-        };
-        worker.onerror = err => resolve({ ok: false, fallback: true, reason: err.message });
+            } finally { isSaving16 = false; lastBeat16 = Date.now(); }
+        })());
+      } else if (m.type === 'done') {
+        Promise.allSettled(pendingPartSaves).then(() => finishRes({ ok: true }));
+      }
+      else if (m.type === 'fallback') finishRes({ ok: false, fallback: true, reason: m.reason });
+      else if (m.type === 'error') finishRes({ ok: false, error: m.msg });
+    };
+    worker.onerror = err => finishRes({ ok: false, fallback: true, reason: err.message });
 
         const transfers = [];
         if (logoBmp) transfers.push(logoBmp);
@@ -14609,7 +14635,8 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       activeWorker16 = null;
 
       if (res.ok) {
-        document.title = '✅ Export រួចរាល់ 100%!';
+      window.__ctsLastExportOk76 = true;
+      document.title = '✅ Export រួចរាល់ 100%!';
         document.getElementById('expResultWrap').style.display = 'flex';
         document.getElementById('expProgPct').textContent = '100%';
         document.getElementById('expProgFill').style.width = '100%';
@@ -14630,7 +14657,8 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       }
     } finally {
       try { if (keepAlive16) keepAlive16.pause(); } catch {}
-      try { document.title = origTitle; } catch {}
+    if (window.__ctsBatchOn) { try { if (sharedAudioCtx && sharedAudioCtx.state !== 'closed') sharedAudioCtx.close().catch(() => {}); sharedAudioCtx = null; } catch {} }
+    try { document.title = origTitle; } catch {}
       releaseWakeLock();
       bgmComp = null; vidComp = null; sponsorComp = null; try { if (Array.isArray(cues)) cues.forEach(c => { c._audioBuf = null; c._bufUrl = null; }); } catch {} try { if (sharedAudioCtx && sharedAudioCtx.state !== 'closed') await sharedAudioCtx.close(); } catch {} sharedAudioCtx = null; await new Promise(r => setTimeout(r, 150));
       sb.disabled = false; sb.textContent = '🚀 ចាប់ផ្ដើម Export Video'; cb.style.display = 'none';
@@ -26330,11 +26358,20 @@ if (typeof window.addLog !== 'function') {
           }
         };
 
-        const _audPoll=setInterval(()=>{const ep=document.getElementById('expProgText')?.textContent||'';if(ep.includes('🔊')&&pTxt)pTxt.textContent='⚡ ភាគ '+(i+1)+'/'+parts.length+': '+ep;},450);try{await window.startVideoExport();}finally{clearInterval(_audPoll);}
+        const _audPoll=setInterval(()=>{const ep=document.getElementById('expProgText')?.textContent||'';if(ep.includes('🔊')&&pTxt)pTxt.textContent='⚡ ភាគ '+(i+1)+'/'+parts.length+': '+ep;},450);try{
+        for(let _try76=0;_try76<2&&!bStop;_try76++){
+          window.__ctsLastExportOk76=false;
+          await window.startVideoExport();
+          if(window.__ctsLastExportOk76!==false||bStop||_try76===1)break;
+          if(pTxt)pTxt.textContent='🔄 ភាគ '+(i+1)+'/'+parts.length+' ជាប់គាំង — កំពុងសាកល្បងម្ដងទៀត...';
+          try{if(navigator.storage?.getDirectory){const r=await navigator.storage.getDirectory();for await(const [nm]of r.entries()){if(nm.startsWith('cts_exp_'))await r.removeEntry(nm).catch(()=>{});}}}catch{}
+          await new Promise(r=>setTimeout(r,2500));
+        }
+      }finally{clearInterval(_audPoll);}
         revokeCur();cues=[];
         try{vid.pause();vid.removeAttribute('src');vid.load();}catch{}
         try{if(navigator.storage?.getDirectory){const r=await navigator.storage.getDirectory();for await(const [nm]of r.entries()){if(nm.startsWith('cts_exp_'))await r.removeEntry(nm).catch(()=>{});}}}catch{}
-        await new Promise(r=>setTimeout(r,1200));
+        await new Promise(r=>setTimeout(r,2200));
       }
       if(!bStop){
         if(pTxt)pTxt.textContent='🎉 Export គ្រប់ភាគ ('+parts.length+'/'+parts.length+') រួចរាល់ ១០០%!';
