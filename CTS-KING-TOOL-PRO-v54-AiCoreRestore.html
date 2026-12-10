@@ -25791,10 +25791,19 @@ if (typeof window.addLog !== 'function') {
     if(!pr?.aTrack||!pr.aSamples.length)return null;
     const c=pr.aTrack.codec,ac=!c?null:(c.includes('mp4a')?'aac':(c.includes('opus')?'opus':null));if(!ac)return null;
     const sl=pr.aSamples.filter(s=>{const t=(Number.isFinite(s.dts)?s.dts:s.cts)/s.timescale;return t>=s0-0.05&&t<=e0+0.05;});if(!sl.length)return null;
-    const tg=new Mp4Muxer.ArrayBufferTarget(),mx=new Mp4Muxer.Muxer({target:tg,audio:{codec:ac,numberOfChannels:pr.aTrack.audio?.channel_count||2,sampleRate:pr.aTrack.audio?.sample_rate||44100},fastStart:false,firstTimestampBehavior:'offset'});
-    const mO=sl[0].offset,xO=Math.min(f.size,sl[sl.length-1].offset+sl[sl.length-1].size),ab=await f.slice(mO,xO).arrayBuffer(),bT=(Number.isFinite(sl[0].dts)?sl[0].dts:sl[0].cts)/sl[0].timescale;let fst=true,pT=-1;
-    for(const s of sl){if(s.offset<mO||s.offset+s.size>xO)continue;const sd=Number.isFinite(s.dts)?s.dts:s.cts,rt=Math.max(0,Math.round(((sd/s.timescale)-bT)*1e6)),tu=pT<0?rt:Math.max(pT+1,rt);pT=tu;const du=Math.max(1000,Math.round((s.duration/s.timescale)*1e6)),mt=fst?{decoderConfig:{codec:pr.aTrack.codec,sampleRate:pr.aTrack.audio?.sample_rate||44100,numberOfChannels:pr.aTrack.audio?.channel_count||2,...(pr.aDesc?{description:pr.aDesc}:{})}}:undefined;fst=false;mx.addAudioChunkRaw(new Uint8Array(ab,s.offset-mO,s.size),'key',tu,du,mt);}
-    mx.finalize();try{return await Promise.race([ctx.decodeAudioData(tg.buffer),new Promise(r=>setTimeout(()=>r(null),15000))]);}catch{return null;}
+    let tg=new Mp4Muxer.ArrayBufferTarget(),mx=new Mp4Muxer.Muxer({target:tg,audio:{codec:ac,numberOfChannels:pr.aTrack.audio?.channel_count||2,sampleRate:pr.aTrack.audio?.sample_rate||44100},fastStart:false,firstTimestampBehavior:'offset'});
+    const bT=(Number.isFinite(sl[0].dts)?sl[0].dts:sl[0].cts)/sl[0].timescale,WIN=4*1024*1024;
+    let fst=true,pT=-1,wS=0,wE=0,wAb=null;
+    for(const s of sl){
+      if(s.offset<0||s.offset+s.size>f.size)continue;
+      if(!wAb||s.offset<wS||s.offset+s.size>wE){wS=s.offset;wE=Math.min(f.size,Math.max(wS+WIN,s.offset+s.size));wAb=await f.slice(wS,wE).arrayBuffer();}
+      const sd=Number.isFinite(s.dts)?s.dts:s.cts,rt=Math.max(0,Math.round(((sd/s.timescale)-bT)*1e6)),tu=pT<0?rt:Math.max(pT+1,rt);pT=tu;
+      const du=Math.max(1000,Math.round((s.duration/s.timescale)*1e6)),mt=fst?{decoderConfig:{codec:pr.aTrack.codec,sampleRate:pr.aTrack.audio?.sample_rate||44100,numberOfChannels:pr.aTrack.audio?.channel_count||2,...(pr.aDesc?{description:pr.aDesc}:{})}}:undefined;fst=false;
+      mx.addAudioChunkRaw(new Uint8Array(wAb,s.offset-wS,s.size),'key',tu,du,mt);
+    }
+    wAb=null;mx.finalize();
+    const outBuf=tg.buffer;tg=null;mx=null;
+    try{return await Promise.race([ctx.decodeAudioData(outBuf),new Promise(r=>setTimeout(()=>r(null),15000))]);}catch{return null;}
   }
 
   let lPr=null,lUrl=null;
@@ -25803,7 +25812,7 @@ if (typeof window.addLog !== 'function') {
       const rf=window.__ctsRawVideoFile||(vidBlobUrl?await fetch(vidBlobUrl).then(r=>r.blob()).catch(()=>null):null);if(!rf)return;
       if(lUrl!==vidBlobUrl||!lPr){lPr=await probe57(rf).catch(()=>null);lUrl=vidBlobUrl;}if(!lPr)return;
       if(!sharedAudioCtx||sharedAudioCtx.state==='closed')sharedAudioCtx=new(window.AudioContext||window.webkitAudioContext)();
-      const dur=lPr.vSamples.reduce((m,s)=>Math.max(m,(s.cts+s.duration)/s.timescale),0)||600;
+      const dur=lPr._vDur||(lPr._vDur=(lPr.vSamples||[]).reduce((m,s)=>Math.max(m,(s.cts+s.duration)/s.timescale),0)||600);lPr.vSamples=null;
       const ab=await extAud57(rf,lPr,ws%dur,Math.min(dur,(ws%dur)+(we-ws)),sharedAudioCtx);if(!ab)return;
       const c0=ab.getChannelData(0),c1=ab.numberOfChannels>1?ab.getChannelData(1):null,bSr=ab.sampleRate*(cp||1),vr=safeGet('cts_king_vr_cfg',{})||{},dk=(Array.isArray(list)&&list.some(c=>c.audioUrl))?list:null,bgF=vr.enabled?Math.max(0,Math.min(1.5,(vr.bgGainPct??100)/100)):1.0;
       for(let i=0;i<mono.length;i++){const tA=ws+i/oSr,fx=(tA-ws)*bSr;if(fx>=0){const i0=Math.min(c0.length-1,fx|0),i1=Math.min(c0.length-1,i0+1),fr=fx-(fx|0),s0=c1?(c0[i0]+c1[i0])*0.5:c0[i0],s1=c1?(c0[i1]+c1[i1])*0.5:c0[i1];let v=s0+(s1-s0)*fr;v*=(dk&&dk.some(c=>c.audioUrl&&tA>=c.start-0.05&&tA<=c.end+0.08))?0.025:(vr.enabled?Math.max(0,Math.min(1.5,(vr.bgGainPct??100)/100)):1.0);mono[i]+=v*vv;}}
@@ -26241,7 +26250,7 @@ if (typeof window.addLog !== 'function') {
           }
         };
 
-        await window.startVideoExport();
+        const _audPoll=setInterval(()=>{const ep=document.getElementById('expProgText')?.textContent||'';if(ep.includes('🔊')&&pTxt)pTxt.textContent='⚡ ភាគ '+(i+1)+'/'+parts.length+': '+ep;},450);try{await window.startVideoExport();}finally{clearInterval(_audPoll);}
         revokeCur();cues=[];
         try{vid.pause();vid.removeAttribute('src');vid.load();}catch{}
         try{if(navigator.storage?.getDirectory){const r=await navigator.storage.getDirectory();for await(const [nm]of r.entries()){if(nm.startsWith('cts_exp_'))await r.removeEntry(nm).catch(()=>{});}}}catch{}
