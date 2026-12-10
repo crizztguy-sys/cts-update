@@ -26413,7 +26413,7 @@ if (typeof window.addLog !== 'function') {
     const wmEl = g('wmOverlay');
 
     return {
-      v: 2,
+      v: 3,
       proDesign,
       proToggles: sGet('cts_king_pro_toggles', {}) || {},
       proXY: sGet('cts_king_pro_xy', {}) || {},
@@ -26482,11 +26482,96 @@ if (typeof window.addLog !== 'function') {
     el.checked = Boolean(v);
   }
 
-  function applyPresetData(rec){
+  function showPreviewBanner(name, d){
+    const vb = g('videoBox');
+    if (!vb) return;
+    let bn = g('cts76PvBanner');
+    if (!bn) {
+      bn = document.createElement('div');
+      bn.id = 'cts76PvBanner';
+      bn.style.cssText = 'position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:45;padding:4px 10px;border-radius:99px;background:rgba(15,23,42,0.92);border:1.5px solid #fbbf24;color:#fef08a;font-size:10.5px;font-weight:800;white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 14px rgba(0,0,0,0.85);pointer-events:none;transition:opacity 0.35s;';
+      vb.appendChild(bn);
+    }
+    const p = d?.proDesign || {};
+    bn.textContent = '⭐ Preset: ' + name + ' • Vid ' + Number(p.vidScale || 1).toFixed(2) + 'x • Blur ' + Math.round(p.blurW ?? 88) + '%×' + Math.round(p.blurH ?? 14) + '%';
+    bn.style.opacity = '1';
+    bn.style.display = 'block';
+    clearTimeout(window.__cts76BnTmr);
+    window.__cts76BnTmr = setTimeout(() => { if (bn) bn.style.opacity = '0'; }, 3800);
+    setTimeout(() => { if (bn && bn.style.opacity === '0') bn.style.display = 'none'; }, 4200);
+  }
+
+  function syncVisualStateOnly(d){
+    if (!d) return;
+    const m = d.dom || {};
+    if (d.proDesign) {
+      sSet('cts_king_pro_design', d.proDesign);
+      if (window.__ctsPro && typeof window.__ctsPro === 'object') Object.assign(window.__ctsPro, d.proDesign);
+      try { if (typeof window.__ctsSavePro === 'function') window.__ctsSavePro(); } catch {}
+    }
+
+    const blurBox = g('blurBox'), blurBtn = g('blurToggleBtn');
+    if (blurBox) blurBox.classList.toggle('on', Boolean(m.blurOn));
+    if (blurBtn) {
+      blurBtn.textContent = m.blurOn ? 'បើក' : 'បិទ';
+      blurBtn.classList.toggle('btn-red-soft', Boolean(m.blurOn));
+    }
+    const subEl = g('subOverlay'), subBtn = g('subToggleBtn'), subPill = g('subPill');
+    if (subEl) subEl.style.display = (m.subOn === false) ? 'none' : 'block';
+    if (subBtn) {
+      subBtn.textContent = (m.subOn === false) ? 'បិទ' : 'បើក';
+      subBtn.classList.toggle('btn-red-soft', m.subOn !== false);
+    }
+    if (g('wmOverlay')) g('wmOverlay').style.display = (m.wmVisible === false) ? 'none' : '';
+
+    try { if (typeof window.__ctsApplyPro === 'function') window.__ctsApplyPro(); } catch {}
+    if (d.pf46) {
+      const cur46 = sGet('cts_proflow_v46_cfg', {}) || {};
+      const next46 = Object.assign({}, cur46, d.pf46);
+      if (cur46.view) next46.view = cur46.view;
+      sSet('cts_proflow_v46_cfg', next46);
+      try { if (typeof window.__ctsSyncPf46 === 'function') window.__ctsSyncPf46(d.pf46); } catch {}
+    } else {
+      try { if (typeof window.__ctsSyncPf46 === 'function') window.__ctsSyncPf46(); } catch {}
+    }
+    try { if (typeof window.__ctsSyncCrToggle === 'function') window.__ctsSyncCrToggle(d.proToggles); } catch {}
+    try { if (typeof window.__ctsSyncXY === 'function') window.__ctsSyncXY(d.proXY || {}); } catch {}
+
+    if (blurBox) {
+      if (m.blurStyleHeight && String(m.blurStyleHeight).endsWith('px')) blurBox.style.height = m.blurStyleHeight;
+      if (m.blurStyleBottom && m.blurStyleBottom !== 'auto') { blurBox.style.top = 'auto'; blurBox.style.bottom = m.blurStyleBottom; }
+    }
+    if (subEl && m.subStyleBottom && m.subStyleBottom !== 'auto') {
+      subEl.style.top = 'auto'; subEl.style.bottom = m.subStyleBottom;
+    }
+    if (subPill) {
+      if (m.subSize !== undefined) subPill.style.fontSize = m.subSize + 'px';
+      if (m.subColor !== undefined) subPill.style.color = m.subColor;
+    }
+    // Sync Quick-Off bar visually if present
+    const qSyncMap = {
+      cts69q_blur: Boolean(m.blurOn),
+      cts69q_sub: m.subOn !== false,
+      cts69q_logo: m.wmVisible !== false,
+      cts69q_tk: Boolean(d.proDesign?.tickerOn),
+      cts69q_cr: Boolean(d.proToggles?.crMasterOn || (d.proDesign?.crPreset && d.proDesign.crPreset !== 'off')),
+      cts69q_sp: Boolean(d.proDesign?.sponsorOn)
+    };
+    Object.keys(qSyncMap).forEach(bid => {
+      const b = g(bid); if (!b) return;
+      const on = qSyncMap[bid];
+      const lbl = b.textContent.replace(/^[✓✕]\s*/, '');
+      b.textContent = (on ? '✓ ' : '✕ ') + lbl;
+      b.style.borderColor = on ? 'rgba(52,211,153,0.5)' : 'rgba(239,68,68,0.45)';
+      b.style.color = on ? '#6ee7b7' : '#fca5a5';
+      b.style.background = on ? 'rgba(16,185,129,0.12)' : 'rgba(127,29,29,0.22)';
+    });
+  }
+
+  function applyPresetData(rec, withBanner){
     if (!rec || !rec.data) return;
     const d = rec.data;
 
-    // 1. Persist non-sensitive configs
     if (d.proToggles) sSet('cts_king_pro_toggles', d.proToggles);
     if (d.proXY) sSet('cts_king_pro_xy', d.proXY);
     if (d.vidLock) sSet('cts_king_vid_lock', d.vidLock);
@@ -26504,18 +26589,12 @@ if (typeof window.addLog !== 'function') {
       sSet('cts_king_tts_cfg', mergedTts);
     }
 
-    // 2. Sync ProFlow v48 added widgets FIRST so all slider/select cards are mounted in DOM
     if (Array.isArray(d.v48Widgets)) {
       sSet('cts_v48_edit_widgets', d.v48Widgets);
       try { if (typeof window.__ctsSyncV48Widgets === 'function') window.__ctsSyncV48Widgets(d.v48Widgets); } catch {}
     }
 
-    // 3. Pro Design (mutate window.__ctsPro in place to keep closure reference!)
     if (d.proDesign) {
-      sSet('cts_king_pro_design', d.proDesign);
-      if (window.__ctsPro && typeof window.__ctsPro === 'object') {
-        Object.assign(window.__ctsPro, d.proDesign);
-      }
       const p = d.proDesign;
       setVal('proVidZoom', p.vidScale);
       setVal('proSubZoom', p.subScale);
@@ -26541,13 +26620,9 @@ if (typeof window.addLog !== 'function') {
       setVal('proCrZoom', p.crZoom);
       setChk('proAutoDuck', p.autoDuckBgm !== false);
       setChk('proAutoSave', p.autoSaveDraft !== false);
-      if (d.proToggles && g('proCrMasterChk')) {
-        g('proCrMasterChk').checked = Boolean(d.proToggles.crMasterOn);
-      }
-      try { if (typeof window.__ctsSavePro === 'function') window.__ctsSavePro(); } catch {}
+      if (d.proToggles && g('proCrMasterChk')) g('proCrMasterChk').checked = Boolean(d.proToggles.crMasterOn);
     }
 
-    // 4. Logo PNG & Basic DOM Controls
     if (d.customLogo && typeof d.customLogo === 'string') {
       sSet('cts_king_logo', d.customLogo);
       try { if (typeof applyCustomLogo === 'function') applyCustomLogo(d.customLogo); } catch {}
@@ -26573,23 +26648,9 @@ if (typeof window.addLog !== 'function') {
     try { if (typeof updateWatermark === 'function' && m.wmText !== undefined) updateWatermark(m.wmText); } catch {}
     setVal('logoSizeRange', m.logoSize);
     try { if (typeof updateLogoSize === 'function' && m.logoSize !== undefined) updateLogoSize(m.logoSize); } catch {}
-    if (g('wmOverlay')) g('wmOverlay').style.display = (m.wmVisible === false) ? 'none' : '';
 
-    const blurBox = g('blurBox'), blurBtn = g('blurToggleBtn');
-    if (blurBox) blurBox.classList.toggle('on', Boolean(m.blurOn));
-    if (blurBtn) {
-      blurBtn.textContent = m.blurOn ? 'បើក' : 'បិទ';
-      blurBtn.classList.toggle('btn-red-soft', Boolean(m.blurOn));
-    }
     setVal('blurPosRange', m.blurPos);
     setVal('blurHeightRange', m.blurHeight);
-
-    const subEl = g('subOverlay'), subBtn = g('subToggleBtn'), subPill = g('subPill');
-    if (subEl) subEl.style.display = (m.subOn === false) ? 'none' : 'block';
-    if (subBtn) {
-      subBtn.textContent = (m.subOn === false) ? 'បិទ' : 'បើក';
-      subBtn.classList.toggle('btn-red-soft', m.subOn !== false);
-    }
     setVal('subSizeRange', m.subSize);
     setVal('subPosRange', m.subPos);
     setVal('subColorSelect', m.subColor);
@@ -26634,48 +26695,120 @@ if (typeof window.addLog !== 'function') {
       setChk('expIncSponsor', ex.expIncSponsor);
     }
 
-    // 5. Run ALL 4 Live Engines in exact non-clobbering order!
-    try { if (typeof window.__ctsApplyPro === 'function') window.__ctsApplyPro(); } catch {}
+    syncVisualStateOnly(d);
+    // Re-sync after cts-v74-widget-toggle's 50ms init timer so Preview stays 100% locked to Preset!
+    setTimeout(() => syncVisualStateOnly(d), 85);
+    setTimeout(() => syncVisualStateOnly(d), 180);
 
-    if (d.pf46) {
-      const cur46 = sGet('cts_proflow_v46_cfg', {}) || {};
-      const next46 = Object.assign({}, cur46, d.pf46);
-      if (cur46.view) next46.view = cur46.view;
-      sSet('cts_proflow_v46_cfg', next46);
-      try { if (typeof window.__ctsSyncPf46 === 'function') window.__ctsSyncPf46(d.pf46); } catch {}
-    } else {
-      try { if (typeof window.__ctsSyncPf46 === 'function') window.__ctsSyncPf46(); } catch {}
-    }
-
-    try { if (typeof window.__ctsSyncCrToggle === 'function') window.__ctsSyncCrToggle(d.proToggles); } catch {}
-    try { if (typeof window.__ctsSyncXY === 'function') window.__ctsSyncXY(d.proXY || {}); } catch {}
-
-    // 6. Restore exact Slider overrides ONLY if user saved via Slider (px / bottom %) rather than 8-Handle (%)
-    if (blurBox) {
-      if (m.blurStyleHeight && String(m.blurStyleHeight).endsWith('px')) blurBox.style.height = m.blurStyleHeight;
-      if (m.blurStyleBottom && m.blurStyleBottom !== 'auto') { blurBox.style.top = 'auto'; blurBox.style.bottom = m.blurStyleBottom; }
-    }
-    if (subEl && m.subStyleBottom && m.subStyleBottom !== 'auto') {
-      subEl.style.top = 'auto'; subEl.style.bottom = m.subStyleBottom;
-    }
-    if (subPill) {
-      if (m.subSize !== undefined) subPill.style.fontSize = m.subSize + 'px';
-      if (m.subColor !== undefined) subPill.style.color = m.subColor;
-    }
-
-    // 7. Re-sync widget toggle checkboxes & mount Preset bar if renderEditSlot rebuilt DOM
-    if (d.widgetMap) {
-      document.querySelectorAll('[data-wen]').forEach(chk => {
-        const card = chk.closest('[data-wcard]') || chk.closest('.panel-card');
-        const wid = chk.getAttribute('data-wid') || card?.getAttribute('data-wid');
-        if (wid && wid in d.widgetMap) {
-          const on = d.widgetMap[wid] !== false;
-          if (chk.checked !== on) { chk.checked = on; chk.dispatchEvent(new Event('change', { bubbles: true })); }
-        }
-      });
-    }
     mountPresetUI();
     setActiveMeta(rec);
+    if (withBanner) showPreviewBanner(rec.name, d);
+  }
+
+  // Safely load Part #1 into #videoPlayer ONLY for visual preview without touching vidBlobUrl / __ctsRawVideoFile
+  async function loadBpPartForPreviewIfEmpty(){
+    const vid = g('videoPlayer');
+    if (!vid || (vid.src && vid.src.length > 0)) return;
+    const readFirst = (dbName, stName) => new Promise(res => {
+      try {
+        const q = indexedDB.open(dbName, 1);
+        q.onupgradeneeded = e => { if (!e.target.result.objectStoreNames.contains(stName)) e.target.result.createObjectStore(stName, { keyPath: 'id' }); };
+        q.onsuccess = e => {
+          const db = e.target.result;
+          try {
+            const tx = db.transaction(stName, 'readonly'), req = tx.objectStore(stName).getAll();
+            req.onsuccess = () => { db.close(); const arr = (req.result || []).filter(x => x && x.videoBlob).sort((a,b) => (a.partIndex||0) - (b.partIndex||0)); res(arr[0] || null); };
+            req.onerror = () => { db.close(); res(null); };
+          } catch { db.close(); res(null); }
+        };
+        q.onerror = () => res(null);
+      } catch { res(null); }
+    });
+    let part = await readFirst('cts_big_project_db', 'parts');
+    if (!part) part = await readFirst('cts_big_split_db', 'split_parts');
+    if (part && part.videoBlob) {
+      if (window.__cts76PvObjUrl) { try { URL.revokeObjectURL(window.__cts76PvObjUrl); } catch {} }
+      window.__cts76PvObjUrl = URL.createObjectURL(part.videoBlob);
+      vid.src = window.__cts76PvObjUrl;
+      vid.style.display = 'block';
+      const dc = g('demoCover'); if (dc) dc.style.display = 'none';
+    }
+  }
+
+  async function previewPresetOnDesign(rec){
+    if (!rec) return;
+    applyPresetData(rec, false);
+    await loadBpPartForPreviewIfEmpty();
+    if (g('cts76PresetModal')) g('cts76PresetModal').classList.remove('open');
+    if (g('cts76BatchAskModal')) g('cts76BatchAskModal').classList.remove('open');
+
+    const hubBtn = document.querySelector('#ctsPf46Hub [data-go="design"]');
+    if (hubBtn) hubBtn.click();
+    else if (typeof switchTab === 'function') switchTab('design');
+
+    setTimeout(() => {
+      syncVisualStateOnly(rec.data);
+      showPreviewBanner(rec.name, rec.data);
+      g('playerSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
+    notify('👁️ កំពុងបង្ហាញ Preset "' + rec.name + '" លើ Edit / Preview!');
+  }
+
+  function buildMiniPreviewHtml(d){
+    const r = d?.dom?.ratio || '916';
+    const w = r === '169' ? 84 : (r === '11' ? 62 : 50);
+    const h = r === '169' ? 48 : (r === '11' ? 62 : 84);
+    const p = d?.proDesign || {};
+    const xy = d?.proXY || {};
+    const m = d?.dom || {};
+    const bs = d?.pf46?.blurStyle || 'soft';
+
+    const vSc = Math.min(1.6, Math.max(0.45, (p.vidScale || 1) * (p.crZoom || 1)));
+    const vw = Math.round(70 * vSc * (xy.vidW || 1));
+    const vh = Math.round(70 * vSc * (xy.vidH || 1));
+    const vx = 50 + (p.vidX || 0) * 0.5;
+    const vy = 50 + (p.vidY || 0) * 0.5;
+    const cinBdr = p.crCinema ? 'border:1.5px solid #f59e0b;border-radius:4px;' : 'border:1px solid rgba(148,163,184,0.35);';
+
+    const logoOn = m.wmVisible !== false && (d?.exp?.expIncLogo !== false);
+    const lx = Math.max(2, Math.min(86, p.logoX ?? 4));
+    const ly = Math.max(2, Math.min(86, p.logoY ?? 4));
+    const lSz = Math.max(7, Math.min(16, Math.round(9 * (p.logoScale || 1))));
+
+    const blurOn = Boolean(m.blurOn) && (d?.exp?.expIncBlur !== false);
+    const bx = Math.max(0, Math.min(90, p.blurX ?? 6));
+    const by = Math.max(0, Math.min(92, p.blurY ?? 80));
+    const bw = Math.max(12, Math.min(100, p.blurW ?? 88));
+    const bh = Math.max(7, Math.min(60, p.blurH ?? 14));
+    const blurBg = bs === 'black' ? 'rgba(0,0,0,0.92)' : (bs === 'frosted' ? 'rgba(148,163,184,0.55)' : 'rgba(56,189,248,0.34)');
+
+    const subOn = m.subOn !== false && (d?.exp?.expIncSub !== false);
+    const sx = Math.max(15, Math.min(85, p.subX ?? 50));
+    const sy = Math.max(12, Math.min(95, p.subY ?? 88));
+    const subCol = m.subColor || '#fef08a';
+
+    const tkOn = Boolean(p.tickerOn);
+    const ty = Math.max(4, Math.min(92, p.tickerY ?? 16));
+
+    return `<div style="position:relative;width:${w}px;height:${h}px;flex-shrink:0;background:#020617;border:1.5px solid rgba(251,191,36,0.55);border-radius:6px;overflow:hidden;box-shadow:inset 0 0 8px rgba(0,0,0,0.9);">
+      <div style="position:absolute;left:${vx}%;top:${vy}%;width:${vw}%;height:${vh}%;transform:translate(-50%,-50%);background:linear-gradient(135deg,#1e293b,#0f172a);${cinBdr}"></div>
+      ${blurOn ? `<div style="position:absolute;left:${bx}%;top:${by}%;width:${bw}%;height:${bh}%;background:${blurBg};border:1px dashed rgba(125,211,252,0.85);border-radius:2px;"></div>` : ''}
+      ${tkOn ? `<div style="position:absolute;left:0;right:0;top:${ty}%;height:5px;background:rgba(239,68,68,0.85);"></div>` : ''}
+      ${logoOn ? `<div style="position:absolute;left:${lx}%;top:${ly}%;width:${lSz}px;height:${lSz}px;border-radius:50%;background:#fbbf24;border:1px solid #fff;box-shadow:0 0 4px #000;"></div>` : ''}
+      ${subOn ? `<div style="position:absolute;left:${sx}%;top:${sy}%;transform:translate(-50%,-100%);width:64%;height:5px;border-radius:3px;background:${esc(subCol)};box-shadow:0 1px 2px #000;"></div>` : ''}
+      <span style="position:absolute;right:2px;bottom:1px;font-size:7.5px;font-weight:800;color:#cbd5e1;background:rgba(0,0,0,0.65);padding:0 2px;border-radius:2px;">${r==='169'?'16:9':(r==='11'?'1:1':'9:16')}</span>
+    </div>`;
+  }
+
+  function buildSpecLine(d){
+    const p = d?.proDesign || {};
+    const m = d?.dom || {};
+    const parts = [];
+    parts.push('🎬 ' + Number(p.vidScale || 1).toFixed(2) + 'x' + (p.crMirror ? '⇄' : ''));
+    if (m.wmVisible !== false) parts.push('👑 ' + Math.round(p.logoX ?? 4) + '%,' + Math.round(p.logoY ?? 4) + '% (' + Number(p.logoScale || 1).toFixed(1) + 'x)');
+    if (m.blurOn) parts.push('💧 ' + Math.round(p.blurW ?? 88) + '%×' + Math.round(p.blurH ?? 14) + '%');
+    if (m.subOn !== false) parts.push('💬 ' + Math.round(p.subY ?? 88) + '%');
+    return parts.join(' • ');
   }
 
   function summarizePreset(d){
@@ -26704,7 +26837,7 @@ if (typeof window.addLog !== 'function') {
       .cts76-modal-bg{position:fixed;inset:0;z-index:99995;background:rgba(0,0,0,0.78);display:none;align-items:center;justify-content:center;padding:12px;backdrop-filter:blur(4px);}
       .cts76-modal-bg.open{display:flex;}
       .cts76-card{width:100%;max-width:460px;max-height:86vh;overflow:auto;background:#130912;border:1.5px solid rgba(251,191,36,0.55);border-radius:14px;padding:13px;color:#f8fafc;display:flex;flex-direction:column;gap:9px;box-shadow:0 14px 38px rgba(0,0,0,0.85);}
-      .cts76-item{padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.72);border:1px solid rgba(255,255,255,0.12);display:flex;flex-direction:column;gap:5px;}
+      .cts76-item{padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.72);border:1px solid rgba(255,255,255,0.12);display:flex;flex-direction:column;gap:6px;}
       .cts76-item.active{border-color:#fbbf24;background:rgba(120,53,15,0.28);}
       .cts76-tags{display:flex;flex-wrap:wrap;gap:4px;}
       .cts76-tag{font-size:9.5px;padding:1px 6px;border-radius:99px;background:rgba(255,255,255,0.08);color:#e2e8f0;}
@@ -26723,11 +26856,11 @@ if (typeof window.addLog !== 'function') {
       m.innerHTML = `
         <div class="cts76-card">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-            <b style="font-size:14px;color:#fde68a;">⭐ គ្រប់គ្រង Preset (Save / Apply ១ ចុច)</b>
+            <b style="font-size:14px;color:#fde68a;">⭐ គ្រប់គ្រង Preset (មើលគំរូ & Apply ១ ចុច)</b>
             <button type="button" class="btn btn-sm btn-red" id="cts76CloseBtn">✕</button>
           </div>
           <div style="font-size:11px;color:#cbd5e1;line-height:1.4;">
-            រក្សាទុកគ្រប់ទំហំ ទីតាំង (8-Handle & Sliders), Blur 5 Styles, Logo, បិទ/កាត់សំឡេង, Anti-Copyright, Subtitle Style, បកប្រែ & Export។
+            ចុច <b>👁️ មើលលើ Preview</b> ដើម្បីឱ្យផ្ទាំង Edit/Preview លោតបង្ហាញទីតាំង ទំហំ Logo Blur ពិតប្រាកដភ្លាមៗ!
           </div>
           <div style="display:flex;gap:6px;">
             <input type="text" id="cts76NewName" placeholder="ដាក់ឈ្មោះ Preset (ឧ. រឿងចិន + Logo1 + Blur)" style="flex:1;padding:7px 9px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid rgba(251,191,36,0.45);font-size:12px;">
@@ -26758,7 +26891,7 @@ if (typeof window.addLog !== 'function') {
       g('cts76ExpJsonBtn').onclick = async () => {
         const list = await pGetAll();
         if (!list.length) return notify('⚠️ មិនទាន់មាន Preset ទេ!');
-        const blob = new Blob([JSON.stringify({ app: 'CTS-KING-PRESETS-v2', presets: list }, null, 2)], { type: 'application/json' });
+        const blob = new Blob([JSON.stringify({ app: 'CTS-KING-PRESETS-v3', presets: list }, null, 2)], { type: 'application/json' });
         const u = URL.createObjectURL(blob), a = document.createElement('a');
         a.href = u; a.download = 'cts-presets-' + new Date().toISOString().slice(0,10) + '.json';
         document.body.appendChild(a); a.click(); a.remove();
@@ -26797,14 +26930,15 @@ if (typeof window.addLog !== 'function') {
             <button type="button" class="btn btn-sm btn-red" id="cts76BatchAskClose">✕</button>
           </div>
           <div style="font-size:11.5px;color:#e2e8f0;line-height:1.45;">
-            តើអ្នកចង់ប្រើ <b>Preset</b> ដែលបាន Edit ទុក (ទំហំ ទីតាំង Logo, បិទសំឡេង, Blur, Anti-Copyright...) សម្រាប់ Export គ្រប់ភាគទាំងអស់ទេ?
+            មើលរូបភាពគំរូ ឬចុច <b>👁️ សាកមើលលើ Preview</b> ដើម្បីផ្ទៀងផ្ទាត់ទីតាំង/ទំហំជាមួយវីដេអូមុនចាប់ផ្តើម Export!
           </div>
           <div id="cts76BatchPickList" style="display:flex;flex-direction:column;gap:6px;max-height:44vh;overflow:auto;"></div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button type="button" class="btn btn-sm" id="cts76BatchSaveCurBtn" style="font-size:11px;">➕ Save ការកំណត់បច្ចុប្បន្នជា Preset ថ្មី</button>
           </div>
-          <div style="display:flex;gap:7px;margin-top:2px;">
-            <button type="button" class="btn btn-sm btn-primary" id="cts76BatchGoBtn" style="flex:1;font-weight:800;padding:8px;">🚀 ចាប់ផ្តើម Export ទាំងអស់</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px;">
+            <button type="button" class="btn btn-sm btn-gold" id="cts76BatchPvBtn" style="font-weight:800;padding:8px;">👁️ សាកមើលលើ Preview</button>
+            <button type="button" class="btn btn-sm btn-primary" id="cts76BatchGoBtn" style="flex:1;font-weight:800;padding:8px;">🚀 Export ទាំងអស់</button>
             <button type="button" class="btn btn-sm" id="cts76BatchCancelBtn">បោះបង់</button>
           </div>
         </div>
@@ -26832,20 +26966,28 @@ if (typeof window.addLog !== 'function') {
       const item = document.createElement('div');
       item.className = 'cts76-item' + (isAct ? ' active' : '');
       item.innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-          <b style="font-size:12.5px;color:${isAct ? '#fde68a' : '#f8fafc'};">${isAct ? '🟢 ' : '⭐ '}${esc(rec.name)}</b>
-          <span style="font-size:10px;color:#94a3b8;">${new Date(rec.updatedAt || rec.createdAt || Date.now()).toLocaleDateString()}</span>
+        <div style="display:flex;align-items:flex-start;gap:9px;">
+          ${buildMiniPreviewHtml(rec.data)}
+          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;">
+              <b style="font-size:12.5px;color:${isAct ? '#fde68a' : '#f8fafc'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${isAct ? '🟢 ' : '⭐ '}${esc(rec.name)}</b>
+              <span style="font-size:9.5px;color:#94a3b8;flex-shrink:0;">${new Date(rec.updatedAt || rec.createdAt || Date.now()).toLocaleDateString()}</span>
+            </div>
+            <div style="font-size:10px;color:#93c5fd;line-height:1.3;">${esc(buildSpecLine(rec.data))}</div>
+            <div class="cts76-tags">${tags.map(t => '<span class="cts76-tag">' + esc(t) + '</span>').join('') || '<span class="cts76-tag">Preset មូលដ្ឋាន</span>'}</div>
+          </div>
         </div>
-        <div class="cts76-tags">${tags.map(t => '<span class="cts76-tag">' + esc(t) + '</span>').join('') || '<span class="cts76-tag">Preset មូលដ្ឋាន</span>'}</div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:2px;">
-          <button type="button" class="btn btn-sm btn-green" data-act="apply" style="font-size:10.5px;">✅ ប្រើ Preset នេះ</button>
-          <button type="button" class="btn btn-sm" data-act="overwrite" style="font-size:10.5px;">🔄 Update ជាន់លើ</button>
-          <button type="button" class="btn btn-sm" data-act="rename" style="font-size:10.5px;">✏️ ប្តូរឈ្មោះ</button>
+          <button type="button" class="btn btn-sm btn-gold" data-act="preview" style="font-size:10.5px;font-weight:800;">👁️ ប្រើ & មើលលើ Preview</button>
+          <button type="button" class="btn btn-sm btn-green" data-act="apply" style="font-size:10.5px;">✅ ប្រើនៅទីនេះ</button>
+          <button type="button" class="btn btn-sm" data-act="overwrite" style="font-size:10.5px;">🔄 ជាន់លើ</button>
+          <button type="button" class="btn btn-sm" data-act="rename" style="font-size:10.5px;">✏️</button>
           <button type="button" class="btn btn-sm btn-red" data-act="del" style="font-size:10.5px;">🗑️</button>
         </div>
       `;
+      item.querySelector('[data-act="preview"]').onclick = () => previewPresetOnDesign(rec);
       item.querySelector('[data-act="apply"]').onclick = async () => {
-        applyPresetData(rec);
+        applyPresetData(rec, true);
         await renderPresetModalList();
         notify('✅ បានដាក់ប្រើ Preset "' + rec.name + '" រួចរាល់!');
       };
@@ -26904,12 +27046,13 @@ if (typeof window.addLog !== 'function') {
 
     const paintList = (items) => {
       listEl.innerHTML = '';
-      const addRow = (id, title, subHtml) => {
+      const addRow = (id, title, miniHtml, subHtml) => {
         const row = document.createElement('label');
         row.className = 'cts76-pick' + (selectedId === id ? ' sel' : '');
         row.innerHTML = `
           <input type="radio" name="cts76BatchPick" value="${esc(id)}" ${selectedId === id ? 'checked' : ''} style="margin-top:3px;">
-          <div style="flex:1;display:flex;flex-direction:column;gap:3px;">
+          ${miniHtml}
+          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;">
             <b style="font-size:12px;color:#fef08a;">${esc(title)}</b>
             ${subHtml}
           </div>
@@ -26921,11 +27064,12 @@ if (typeof window.addLog !== 'function') {
         };
         listEl.appendChild(row);
       };
-      addRow('__current__', '⚪ ប្រើការកំណត់បច្ចុប្បន្ន (មិនប្រើ Preset)', '<span style="font-size:10.5px;color:#94a3b8;">ប្រើការកំណត់ដែលកំពុងមានស្រាប់លើផ្ទាំង Edit/Export ឥឡូវនេះ</span>');
+      addRow('__current__', '⚪ ប្រើការកំណត់បច្ចុប្បន្ន (មិនប្តូរ Preset)', '', '<span style="font-size:10.5px;color:#94a3b8;">ប្រើការកំណត់ដែលកំពុងមានស្រាប់លើផ្ទាំង Edit/Export ឥឡូវនេះ</span>');
       items.forEach(rec => {
         const tags = summarizePreset(rec.data);
-        const sub = '<div class="cts76-tags">' + (tags.map(t => '<span class="cts76-tag">' + esc(t) + '</span>').join('') || '<span class="cts76-tag">Preset</span>') + '</div>';
-        addRow(rec.id, '⭐ ' + rec.name, sub);
+        const sub = '<div style="font-size:10px;color:#93c5fd;">' + esc(buildSpecLine(rec.data)) + '</div>' +
+                    '<div class="cts76-tags">' + (tags.map(t => '<span class="cts76-tag">' + esc(t) + '</span>').join('') || '<span class="cts76-tag">Preset</span>') + '</div>';
+        addRow(rec.id, '⭐ ' + rec.name, buildMiniPreviewHtml(rec.data), sub);
       });
     };
     paintList(list);
@@ -26937,11 +27081,23 @@ if (typeof window.addLog !== 'function') {
         paintList(await pGetAll());
       }
     };
+    g('cts76BatchPvBtn').onclick = async () => {
+      if (selectedId && selectedId !== '__current__') {
+        const rec = await pGet(selectedId);
+        if (rec) return previewPresetOnDesign(rec);
+      }
+      g('cts76BatchAskModal').classList.remove('open');
+      await loadBpPartForPreviewIfEmpty();
+      const hubBtn = document.querySelector('#ctsPf46Hub [data-go="design"]');
+      if (hubBtn) hubBtn.click();
+      else if (typeof switchTab === 'function') switchTab('design');
+      notify('👁️ កំពុងមើលការកំណត់បច្ចុប្បន្នលើ Edit / Preview!');
+    };
     g('cts76BatchGoBtn').onclick = async () => {
       if (selectedId && selectedId !== '__current__') {
         const rec = await pGet(selectedId);
         if (rec) {
-          applyPresetData(rec);
+          applyPresetData(rec, true);
           notify('⭐ កំពុងប្រើ Preset "' + rec.name + '" សម្រាប់ Export ទាំងអស់...');
         }
       }
@@ -26961,13 +27117,22 @@ if (typeof window.addLog !== 'function') {
       <select class="cts76-sel"><option value="">-- ជ្រើស Preset --</option></select>
       <button type="button" class="btn btn-sm btn-green cts76-use" style="font-size:10.5px;">ប្រើ</button>
       <button type="button" class="btn btn-sm btn-gold cts76-save" style="font-size:10.5px;">💾 Save</button>
-      <button type="button" class="btn btn-sm cts76-mgr" style="font-size:10.5px;">⚙️</button>
+      <button type="button" class="btn btn-sm cts76-mgr" style="font-size:10.5px;">👁️ មើល/កែ</button>
     `;
+    const applyFromSel = async () => {
+      const sel = bar.querySelector('.cts76-sel');
+      if (!sel.value) return;
+      const rec = await pGet(sel.value);
+      if (rec) {
+        applyPresetData(rec, true);
+        notify('✅ បង្ហាញ Preset "' + rec.name + '" លើ Edit/Preview ហើយ!');
+      }
+    };
+    bar.querySelector('.cts76-sel').onchange = applyFromSel;
     bar.querySelector('.cts76-use').onclick = async () => {
       const sel = bar.querySelector('.cts76-sel');
       if (!sel.value) return notify('⚠️ សូមជ្រើសឈ្មោះ Preset ជាមុន!');
-      const rec = await pGet(sel.value);
-      if (rec) { applyPresetData(rec); notify('✅ បានប្រើ Preset "' + rec.name + '"!'); }
+      await applyFromSel();
     };
     bar.querySelector('.cts76-save').onclick = () => quickSavePrompt();
     bar.querySelector('.cts76-mgr').onclick = () => openPresetModal();
@@ -27046,7 +27211,7 @@ if (typeof window.addLog !== 'function') {
       row.setAttribute('data-no-i18n', '1');
       row.innerHTML = `
         <span id="cts76BatchActLbl" style="color:#fde68a;font-weight:700;">⭐ Preset: មិនទាន់រើស</span>
-        <button type="button" id="cts76BatchMgrBtn" class="btn btn-sm btn-gold" style="font-size:10.5px;">⭐ រៀបចំ / រើស Preset</button>
+        <button type="button" id="cts76BatchMgrBtn" class="btn btn-sm btn-gold" style="font-size:10.5px;">👁️ មើល / រើស Preset</button>
       `;
       batchBox.insertBefore(row, batchBox.children[1] || null);
       g('cts76BatchMgrBtn').onclick = openPresetModal;
@@ -27068,7 +27233,7 @@ if (typeof window.addLog !== 'function') {
     if (changed) syncAllBars();
   }
 
-  window.__cts76PresetMgr = { openPresetModal, openBatchPresetPickerModal, collectPresetData, applyPresetData, syncAllBars };
+  window.__cts76PresetMgr = { openPresetModal, openBatchPresetPickerModal, previewPresetOnDesign, collectPresetData, applyPresetData, syncAllBars };
   mountPresetUI();
   setTimeout(mountPresetUI, 900);
   setTimeout(mountPresetUI, 2000);
