@@ -25791,14 +25791,65 @@ if (typeof window.addLog !== 'function') {
     if(!pr?.aTrack||!pr.aSamples.length)return null;
     const c=pr.aTrack.codec,ac=!c?null:(c.includes('mp4a')?'aac':(c.includes('opus')?'opus':null));if(!ac)return null;
     const sl=pr.aSamples.filter(s=>{const t=(Number.isFinite(s.dts)?s.dts:s.cts)/s.timescale;return t>=s0-0.05&&t<=e0+0.05;});if(!sl.length)return null;
-    let tg=new Mp4Muxer.ArrayBufferTarget(),mx=new Mp4Muxer.Muxer({target:tg,audio:{codec:ac,numberOfChannels:pr.aTrack.audio?.channel_count||2,sampleRate:pr.aTrack.audio?.sample_rate||44100},fastStart:false,firstTimestampBehavior:'offset'});
     const bT=(Number.isFinite(sl[0].dts)?sl[0].dts:sl[0].cts)/sl[0].timescale,WIN=4*1024*1024;
+    const aCh=pr.aTrack.audio?.channel_count||2,aSr=pr.aTrack.audio?.sample_rate||44100;
+
+    // Fast Zero-IPC Path: WebCodecs AudioDecoder (avoids 40x Android MediaCodec decodeAudioData IPC leaks!)
+    if('AudioDecoder' in window){
+      try{
+        const dCfg={codec:pr.aTrack.codec,sampleRate:aSr,numberOfChannels:aCh,...(pr.aDesc?{description:pr.aDesc}:{})};
+        if((await AudioDecoder.isConfigSupported(dCfg))?.supported){
+          const c0L=[],c1L=[];let totF=0,oSr=aSr,oCh=Math.min(2,aCh),dErr=null;
+          const adec=new AudioDecoder({
+            output:ad=>{
+              try{
+                const nf=ad.numberOfFrames,nc=ad.numberOfChannels,fmt=ad.format||'';
+                oSr=ad.sampleRate||oSr;oCh=Math.min(2,nc||oCh);
+                const c0=new Float32Array(nf),c1=oCh>1?new Float32Array(nf):null;
+                try{
+                  ad.copyTo(c0,{planeIndex:0,format:'f32-planar'});
+                  if(c1)ad.copyTo(c1,{planeIndex:1,format:'f32-planar'});
+                }catch{
+                  if(fmt==='f32-planar'){ad.copyTo(c0,{planeIndex:0});if(c1)ad.copyTo(c1,{planeIndex:1});}
+                  else if(fmt==='f32'){const raw=new Float32Array(nf*nc);ad.copyTo(raw,{planeIndex:0});for(let k=0;k<nf;k++){c0[k]=raw[k*nc];if(c1)c1[k]=raw[k*nc+1];}}
+                  else throw new Error('fmt');
+                }
+                c0L.push(c0);if(c1)c1L.push(c1);totF+=nf;
+              }catch(ex){dErr=ex;}finally{try{ad.close();}catch{}}
+            },
+            error:e=>{dErr=e;}
+          });
+          adec.configure(dCfg);
+          let wS=0,wE=0,wAb=null,pT=-1;
+          for(const s of sl){
+            if(dErr)break;
+            if(s.offset<0||s.offset+s.size>f.size)continue;
+            if(!wAb||s.offset<wS||s.offset+s.size>wE){wS=s.offset;wE=Math.min(f.size,Math.max(wS+WIN,s.offset+s.size));wAb=await f.slice(wS,wE).arrayBuffer();}
+            const sd=Number.isFinite(s.dts)?s.dts:s.cts,rt=Math.max(0,Math.round(((sd/s.timescale)-bT)*1e6)),tu=pT<0?rt:Math.max(pT+1,rt);pT=tu;
+            const du=Math.max(1000,Math.round((s.duration/s.timescale)*1e6));
+            adec.decode(new EncodedAudioChunk({type:'key',timestamp:tu,duration:du,data:new Uint8Array(wAb,s.offset-wS,s.size)}));
+          }
+          wAb=null;
+          await Promise.race([adec.flush(),new Promise(r=>setTimeout(r,15000))]);
+          try{adec.close();}catch{}
+          if(!dErr&&totF>0){
+            const ab=new AudioBuffer({length:totF,numberOfChannels:oCh,sampleRate:oSr});
+            const m0=new Float32Array(totF);let off=0;for(const x of c0L){m0.set(x,off);off+=x.length;}ab.copyToChannel(m0,0);
+            if(oCh>1&&c1L.length){const m1=new Float32Array(totF);off=0;for(const x of c1L){m1.set(x,off);off+=x.length;}ab.copyToChannel(m1,1);}
+            return ab;
+          }
+        }
+      }catch{}
+    }
+
+    // Fallback: Mp4Muxer + decodeAudioData (with 15s guard)
+    let tg=new Mp4Muxer.ArrayBufferTarget(),mx=new Mp4Muxer.Muxer({target:tg,audio:{codec:ac,numberOfChannels:aCh,sampleRate:aSr},fastStart:false,firstTimestampBehavior:'offset'});
     let fst=true,pT=-1,wS=0,wE=0,wAb=null;
     for(const s of sl){
       if(s.offset<0||s.offset+s.size>f.size)continue;
       if(!wAb||s.offset<wS||s.offset+s.size>wE){wS=s.offset;wE=Math.min(f.size,Math.max(wS+WIN,s.offset+s.size));wAb=await f.slice(wS,wE).arrayBuffer();}
       const sd=Number.isFinite(s.dts)?s.dts:s.cts,rt=Math.max(0,Math.round(((sd/s.timescale)-bT)*1e6)),tu=pT<0?rt:Math.max(pT+1,rt);pT=tu;
-      const du=Math.max(1000,Math.round((s.duration/s.timescale)*1e6)),mt=fst?{decoderConfig:{codec:pr.aTrack.codec,sampleRate:pr.aTrack.audio?.sample_rate||44100,numberOfChannels:pr.aTrack.audio?.channel_count||2,...(pr.aDesc?{description:pr.aDesc}:{})}}:undefined;fst=false;
+      const du=Math.max(1000,Math.round((s.duration/s.timescale)*1e6)),mt=fst?{decoderConfig:{codec:pr.aTrack.codec,sampleRate:aSr,numberOfChannels:aCh,...(pr.aDesc?{description:pr.aDesc}:{})}}:undefined;fst=false;
       mx.addAudioChunkRaw(new Uint8Array(wAb,s.offset-wS,s.size),'key',tu,du,mt);
     }
     wAb=null;mx.finalize();
@@ -25821,9 +25872,37 @@ if (typeof window.addLog !== 'function') {
 
   let inExp57=false;const _pExp=window.startVideoExport;
   window.startVideoExport=async function(){inExp57=true;try{return await _pExp();}finally{inExp57=false;lPr=null;}};
+  function parseWavDirect57(raw){
+    try{
+      if(!raw||raw.byteLength<44)return null;
+      const dv=new DataView(raw);
+      if(dv.getUint32(0,false)!==0x52494646||dv.getUint32(8,false)!==0x57415645)return null;
+      let p=12,fmt=1,ch=1,sr=24000,bps=16,dOff=-1,dSz=0;
+      while(p+8<=raw.byteLength){
+        const id=dv.getUint32(p,false),sz=dv.getUint32(p+4,true);
+        if(id===0x666d7420&&p+24<=raw.byteLength){fmt=dv.getUint16(p+8,true);ch=dv.getUint16(p+10,true);sr=dv.getUint32(p+12,true);bps=dv.getUint16(p+22,true);}
+        else if(id===0x64617461){dOff=p+8;dSz=Math.min(sz,raw.byteLength-dOff);break;}
+        p+=8+sz+(sz&1);
+      }
+      if(fmt!==1||bps!==16||dOff<0||dSz<2||!ch||!sr)return null;
+      const nF=Math.floor(dSz/(2*ch));if(nF<1)return null;
+      const ab=new AudioBuffer({length:nF,numberOfChannels:ch,sampleRate:sr});
+      for(let c=0;c<ch;c++){
+        const f32=new Float32Array(nF);
+        for(let i=0;i<nF;i++)f32[i]=dv.getInt16(dOff+(i*ch+c)*2,true)/32768;
+        ab.copyToChannel(f32,c);
+      }
+      return ab;
+    }catch{return null;}
+  }
   const _pDec=window.decodeUrlToAudioBuffer;
   window.decodeUrlToAudioBuffer=async function(url,ctx){
-    const ab=await _pDec(url,ctx);if(!ab||!inExp57)return ab;
+    let ab=null;
+    if(inExp57&&url&&url!==vidBlobUrl){
+      try{const r=await fetch(url);const raw=await r.arrayBuffer();ab=parseWavDirect57(raw);}catch{}
+    }
+    if(!ab)ab=await _pDec(url,ctx);
+    if(!ab||!inExp57)return ab;
     const vr=safeGet('cts_king_vr_cfg',{})||{};
     if(!vr.enabled&&vidBlobUrl&&url===vidBlobUrl&&cues.some(c=>c.audioUrl)){
       const sr=ab.sampleRate,len=ab.length,c0=ab.getChannelData(0),out=new Float32Array(c0),mk=new Uint8Array(len);
