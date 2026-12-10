@@ -14052,20 +14052,16 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       return { vTrack, samples: trak?.samples || [], desc, rotDeg };
     }
 
-    async function pickZeroBFrameVCfg(cw, ch, fps, is1080) {
+    async function pickZeroBFrameVCfg(cw, ch, fps, is1080, noHw) {
         const w = cw & ~1, h = ch & ~1, bitrate = is1080 ? 4800000 : 2500000;
         const codecs = is1080 ? ['avc1.4d002a', 'avc1.64002a', 'avc1.42002a', 'avc1.42E02a', 'avc1.4d0028', 'avc1.420028'] : ['avc1.4d001f', 'avc1.64001f', 'avc1.42001f', 'avc1.42E01F', 'avc1.4d0028', 'avc1.420028'];
-        for (const hw of ['prefer-hardware', 'no-preference', 'prefer-software']) {
+        const hwList = noHw ? ['no-preference', 'prefer-software', 'prefer-hardware'] : ['prefer-hardware', 'no-preference', 'prefer-software'];
+  for (const hw of hwList) {
           for (const codec of codecs) {
             const cfg = { codec, width: w, height: h, bitrate, bitrateMode: 'variable', framerate: fps, latencyMode: 'realtime', hardwareAcceleration: hw };
       const cfg2 = { codec, width: w, height: h, bitrate, framerate: fps, hardwareAcceleration: hw };
-      if (hw === 'prefer-hardware') {
-        try { if ((await VideoEncoder.isConfigSupported(cfg))?.supported) return cfg; } catch {}
-        try { if ((await VideoEncoder.isConfigSupported(cfg2))?.supported) return cfg2; } catch {}
-      } else {
-        try { if ((await VideoEncoder.isConfigSupported(cfg2))?.supported) return cfg2; } catch {}
-        try { if ((await VideoEncoder.isConfigSupported(cfg))?.supported) return cfg; } catch {}
-      }
+      try { if ((await VideoEncoder.isConfigSupported(cfg2))?.supported) return cfg2; } catch {}
+      try { if ((await VideoEncoder.isConfigSupported(cfg))?.supported) return cfg; } catch {}
           }
         }
         return null;
@@ -14160,7 +14156,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       const dropFactor = srcFps > 32 ? Math.max(2, Math.round(srcFps / 30)) : 1;
       const outFps = srcFps > 32 ? (srcFps / dropFactor) : srcFps;
 
-      const vConfig = await pickZeroBFrameVCfg(cw, ch, Math.min(30, Math.max(12, Math.round(outFps) || fps)), is1080);
+      const vConfig = await pickZeroBFrameVCfg(cw, ch, Math.min(30, Math.max(12, Math.round(outFps) || fps)), is1080, Boolean(pro?._noHw));
       if (!vConfig) return self.postMessage({ type: 'fallback', reason: 'No H264 Encoder' });
 
       const decCfg = { codec: vTrack.codec, codedWidth: vTrack.video?.width || vTrack.track_width, codedHeight: vTrack.video?.height || vTrack.track_height, hardwareAcceleration: 'no-preference' };
@@ -14257,14 +14253,14 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
           const loopOffsetUs = Math.round(loopIdx * srcDur * 1e6);
           let i = 0;
           while (i < samples.length && !aborted && !dErr && !vErr) {
-            while ((decoder.decodeQueueSize >= 8 || decodedFrames.length >= 4) && !aborted && !dErr && !vErr) { if (performance.now() - lastWorkerBeat > 25000) { vErr = new Error('Decoder stalled'); break; } await fastYield(); }
+            while ((decoder.decodeQueueSize >= 8 || decodedFrames.length >= 4) && !aborted && !dErr && !vErr) { if (performance.now() - lastWorkerBeat > 25000) { vErr = new Error('Decoder stalled'); break; } await new Promise(r => setTimeout(r, 8)); }
             if (aborted || dErr || vErr) break;
             const s0 = samples[i], winStart = s0.offset, winEnd = Math.min(rawFile.size, Math.max(winStart + 2 * 1024 * 1024, s0.offset + s0.size));
             const buf = await rawFile.slice(winStart, winEnd).arrayBuffer();
             while (i < samples.length && !aborted && !dErr && !vErr) {
               const s = samples[i];
               if (s.offset < winStart || s.offset + s.size > winEnd) break;
-              while ((decoder.decodeQueueSize >= 8 || decodedFrames.length >= 4) && !aborted && !dErr && !vErr) { if (performance.now() - lastWorkerBeat > 25000) { vErr = new Error('Decoder stalled'); break; } await fastYield(); }
+              while ((decoder.decodeQueueSize >= 8 || decodedFrames.length >= 4) && !aborted && !dErr && !vErr) { if (performance.now() - lastWorkerBeat > 25000) { vErr = new Error('Decoder stalled'); break; } await new Promise(r => setTimeout(r, 8)); }
               if (aborted || dErr || vErr) break;
               const ctsVal = Number.isFinite(s.cts) ? s.cts : s.dts; const tsUs = loopOffsetUs + Math.round((ctsVal / s.timescale) * 1e6);
               if (tsUs / 1e6 >= renderDur + 0.5) { i = samples.length; break; }
@@ -14294,7 +14290,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         frame.close();
         lastRenderedTSec = tSec;
 
-        while (videoEncoder.encodeQueueSize >= 3 && !aborted && !vErr) { if (performance.now() - lastWorkerBeat > 25000) { vErr = new Error('Encoder stalled'); break; } await fastYield(); }
+        while (videoEncoder.encodeQueueSize >= 3 && !aborted && !vErr) { if (performance.now() - lastWorkerBeat > 25000) { vErr = new Error('Encoder stalled'); break; } await new Promise(r => setTimeout(r, 8)); }
         if (aborted || vErr) break;
         if (partBaseTsUs === null) partBaseTsUs = rawUs;
         const minStepUs=Math.round(frameDurUs*0.72); const ts=prevTs<0?0:Math.max(prevTs+minStepUs,Math.round(rawUs-partBaseTsUs));
@@ -14313,7 +14309,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       if (!aborted && !dErr && !vErr && totalEncoded >= 2 && lastRenderedTSec < partEnd - (1 / outFps)) {
         let padT = lastRenderedTSec + (1 / outFps);
         while (padT < partEnd && !aborted && !vErr) {
-          while (videoEncoder.encodeQueueSize >= 3 && !aborted && !vErr) { if (performance.now() - lastWorkerBeat > 25000) { vErr = new Error('Encoder stalled'); break; } await fastYield(); }
+          while (videoEncoder.encodeQueueSize >= 3 && !aborted && !vErr) { if (performance.now() - lastWorkerBeat > 25000) { vErr = new Error('Encoder stalled'); break; } await new Promise(r => setTimeout(r, 8)); }
           if (aborted || vErr) break;
           const ts = Math.max(prevTs + 5000, Math.round((padT - partStart) * 1e6)); prevTs = ts;
           const vf = new VideoFrame(canvas, { timestamp: ts, duration: frameDurUs });
@@ -14620,6 +14616,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         if (sponsorData?.bmp) transfers.push(sponsorData.bmp);
         if (sponsorData?.frames) sponsorData.frames.forEach(f => transfers.push(f));
         const proSnap = Object.assign({}, pro, window.__ctsPro || {});
+  if (window.__ctsRetryNoHw76) proSnap._noHw = true;
         const _chk = id => document.getElementById(id);
         cfg.incLogo = _chk('expIncLogo') ? _chk('expIncLogo').checked : true;
         if (_chk('expIncCopyright') && !_chk('expIncCopyright').checked) { proSnap.crPreset = 'off'; proSnap.crZoom = 1; proSnap.crMirror = false; proSnap.crColor = false; proSnap.crCinema = false; proSnap.crAudioPitch = 1; }
@@ -14644,10 +14641,11 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         document.getElementById('expEtaTxt').textContent = '';
         toast('🎉 Export Pro Studio ជោគជ័យ 100%!');
       } else if (res.fallback && !exportAbort) {
-        try { if (keepAlive16) keepAlive16.pause(); } catch {}
-        releaseWakeLock();
-        return _prevStart15();
-      } else if (res.error) {
+      if (window.__ctsBatchOn) throw new Error(res.reason || 'Worker fallback');
+      try { if (keepAlive16) keepAlive16.pause(); } catch {}
+      releaseWakeLock();
+      return _prevStart15();
+    } else if (res.error) {
         throw new Error(res.error);
       }
     } catch (e) {
@@ -26361,7 +26359,8 @@ if (typeof window.addLog !== 'function') {
         const _audPoll=setInterval(()=>{const ep=document.getElementById('expProgText')?.textContent||'';if(ep.includes('🔊')&&pTxt)pTxt.textContent='⚡ ភាគ '+(i+1)+'/'+parts.length+': '+ep;},450);try{
         for(let _try76=0;_try76<2&&!bStop;_try76++){
           window.__ctsLastExportOk76=false;
-          await window.startVideoExport();
+          window.__ctsRetryNoHw76=(_try76>0);
+          try{await window.startVideoExport();}finally{window.__ctsRetryNoHw76=false;}
           if(window.__ctsLastExportOk76!==false||bStop||_try76===1)break;
           if(pTxt)pTxt.textContent='🔄 ភាគ '+(i+1)+'/'+parts.length+' ជាប់គាំង — កំពុងសាកល្បងម្ដងទៀត...';
           try{if(navigator.storage?.getDirectory){const r=await navigator.storage.getDirectory();for await(const [nm]of r.entries()){if(nm.startsWith('cts_exp_'))await r.removeEntry(nm).catch(()=>{});}}}catch{}
