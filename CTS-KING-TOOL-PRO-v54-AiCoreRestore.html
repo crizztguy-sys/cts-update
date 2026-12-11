@@ -14159,7 +14159,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
 
       const decCfg = { codec: vTrack.codec, codedWidth: vTrack.video?.width || vTrack.track_width, codedHeight: vTrack.video?.height || vTrack.track_height, hardwareAcceleration: 'no-preference' };
       if (desc) decCfg.description = desc;
-      if (pro?._softDec) {
+      if (pro?._softDec || renderDur > 120) {
         try {
           const swDec = Object.assign({}, decCfg, { hardwareAcceleration: 'prefer-software' });
           if ((await VideoDecoder.isConfigSupported(swDec))?.supported) decCfg.hardwareAcceleration = 'prefer-software';
@@ -14880,7 +14880,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
     } catch (e) {
       if (!exportAbort) {
         if (pt) { pt.textContent = '❌ Export បញ្ហា៖ ' + e.message; pt.style.color = '#fca5a5'; }
-        toast('❌ Export បញ្ហា៖ ' + e.message);
+      if (!window.__ctsBatchOn || window.__ctsBatchFinalTry76) toast('❌ Export បញ្ហា៖ ' + e.message);
       }
     } finally {
       try { if (keepAlive16) keepAlive16.pause(); } catch {}
@@ -26540,7 +26540,7 @@ if (typeof window.addLog !== 'function') {
       for(let i=startIdx;i<parts.length&&!bStop;i++){
         const p=parts[i];
         for(let attempt=0;attempt<2&&!bStop;attempt++){
-          window.__ctsRetrySoftDec76=(attempt>0);
+          window.__ctsRetrySoftDec76=(attempt>0);window.__ctsBatchFinalTry76=(attempt>0);
           if(pTxt)pTxt.textContent=(attempt>0?'🔄 សាកម្តងទៀត ':'⚡ កំពុង Export ')+'ភាគ '+(i+1)+'/'+parts.length+' (រៀបចំ...)';
           if(pPct)pPct.textContent='0%';if(pFill)pFill.style.width='0%';
 
@@ -26625,7 +26625,7 @@ if (typeof window.addLog !== 'function') {
       if(pTxt)pTxt.textContent='❌ Export បញ្ហា៖ '+(e?.message||e);
       toast('❌ Export បញ្ហា៖ '+(e?.message||e));
     }finally{
-      window.__ctsBatchOn=false;window.__ctsRetrySoftDec76=false;window.__ctsOnBatchProg=null;window.__ctsOnBatchSavePct=null;window.__ctsOnBatchPartDone=null;
+      window.__ctsBatchOn=false;window.__ctsRetrySoftDec76=false;window.__ctsBatchFinalTry76=false;window.__ctsOnBatchProg=null;window.__ctsOnBatchSavePct=null;window.__ctsOnBatchPartDone=null;
       bRun=false;if(btnAll)btnAll.disabled=false;if(btnSt)btnSt.style.display='none';
       revokeCur();
       cues=prevState.cues;vidBlobUrl=prevState.url;vidFileSize=prevState.sz;window.__ctsRawVideoFile=prevState.rf;
