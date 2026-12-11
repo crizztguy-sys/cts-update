@@ -14132,7 +14132,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
           if (!aborted && audioEncoder && !aErr) {
             self.postMessage({ type: 'progText', text: '🔊 កំពុងភ្ជាប់សំឡេង MP4...' });
             await encodeAudioPart(audioEncoder, aacCfg, partStart, partEnd);
-            if (!aErr && audioEncoder.state !== 'closed') { try { await audioEncoder.flush(); } catch {} }
+            if (!aErr && audioEncoder.state !== 'closed') { try { await Promise.race([audioEncoder.flush(), new Promise(r => setTimeout(r, 8000))]); } catch {} }
             try { if (audioEncoder.state !== 'closed') audioEncoder.close(); } catch {}
           }
           try { if (videoEncoder.state !== 'closed') { await videoEncoder.flush(); videoEncoder.close(); } } catch {}
@@ -14235,7 +14235,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
 
       const closePart = async pi => {
         if (!muxer) return;
-        try { if (videoEncoder && videoEncoder.state !== 'closed') { await videoEncoder.flush(); videoEncoder.close(); } } catch {}
+        try { if (videoEncoder && videoEncoder.state !== 'closed') { await Promise.race([videoEncoder.flush(), new Promise(r => setTimeout(r, 10000))]); videoEncoder.close(); } } catch {}
         if (pi + 1 >= numParts) {
           try { canvas.width = 1; canvas.height = 1; } catch {}
           try { if (blurTmpCvs) { blurTmpCvs.width = 1; blurTmpCvs.height = 1; blurTmpCvs = null; } } catch {}
@@ -14245,7 +14245,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         if (!aborted && audioEncoder && !aErr) {
           self.postMessage({ type: 'progText', text: '🔊 កំពុងភ្ជាប់សំឡេង MP4...' });
           await encodeAudioPart(audioEncoder, aacCfg, partStart, partEnd);
-          if (!aErr && audioEncoder.state !== 'closed') { try { await audioEncoder.flush(); } catch {} }
+          if (!aErr && audioEncoder.state !== 'closed') { try { await Promise.race([audioEncoder.flush(), new Promise(r => setTimeout(r, 8000))]); } catch {} }
           try { if (audioEncoder.state !== 'closed') audioEncoder.close(); } catch {}
         } else {
           try { if (audioEncoder && audioEncoder.state !== 'closed') audioEncoder.close(); } catch {}
@@ -14311,7 +14311,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
             buf = null;
           }
         }
-        if (!aborted && !dErr) { try { await decoder.flush(); } catch {} }
+        if (!aborted && !dErr) { try { await Promise.race([decoder.flush(), new Promise(r => setTimeout(r, 6000))]); } catch {} }
         try { decoder.close(); } catch {}
         feedDone = true;
       })();
@@ -14360,9 +14360,13 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       }
 
       if (!aborted && !dErr && !vErr && totalEncoded >= 2 && lastRenderedTSec < partEnd - (1 / outFps)) {
-        let padT = lastRenderedTSec + (1 / outFps);
-        while (padT < partEnd && !aborted && !vErr) {
-          while (videoEncoder.encodeQueueSize >= 3 && !aborted && !vErr) await fastYield();
+        let padT = lastRenderedTSec + (1 / outFps), _padAt = performance.now();
+    while (padT < partEnd && !aborted && !vErr) {
+      let _wp = 0;
+      while (videoEncoder.encodeQueueSize >= 3 && !aborted && !vErr) {
+        if (performance.now() - _padAt > 15000) { vErr = new Error('Pad encode timeout'); break; }
+        await coolYield(_wp++);
+      }
           if (aborted || vErr) break;
           const ts = Math.max(prevTs + 5000, Math.round((padT - partStart) * 1e6)); prevTs = ts;
           const vf = new VideoFrame(canvas, { timestamp: ts, duration: frameDurUs });
@@ -14371,7 +14375,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         }
       }
 
-      await feedPromise;
+      await Promise.race([feedPromise, new Promise(r => setTimeout(r, 8000))]);
       while (decodedFrames.length) { try { decodedFrames.shift().close(); } catch {} }
       if (dErr || vErr || totalEncoded < 2) {
         try { videoEncoder?.close(); } catch {}
@@ -14734,10 +14738,12 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
             document.getElementById('expEtaTxt').textContent = '🚀 ' + m.rate.toFixed(1) + 'x (' + Math.round(m.outFps) + ' FPS) [' + (m.mode || 'OPFS') + '] | នៅសល់ ' + fmtTime(m.eta);
             document.title = '⏳ ' + m.pct + '% Exporting...';
           } else if (m.type === 'progText') {
-            document.getElementById('expProgText').textContent = m.text;
-          } else if (m.type === 'reqAudio') {
-            (async () => {
-              try { const pcmBuf = await mixWin(m.ws, m.we); worker.postMessage({ type: 'resAudio', id: m.id, pcmBuf }, [pcmBuf]); }
+        document.getElementById('expProgText').textContent = m.text;
+        const bTxt = document.getElementById('cts75BatchTxt');
+        if (window.__ctsBatchOn && bTxt && m.text) bTxt.textContent = m.text;
+      } else if (m.type === 'reqAudio') {
+        (async () => {
+          try { const pcmBuf = await Promise.race([mixWin(m.ws, m.we), new Promise((_, rj) => setTimeout(() => rj(new Error('Audio mix timeout')), 15000))]); worker.postMessage({ type: 'resAudio', id: m.id, pcmBuf }, [pcmBuf]); }
               catch { const em = new Float32Array(Math.max(1, Math.round((m.we - m.ws) * aacCfg.sampleRate))).buffer; worker.postMessage({ type: 'resAudio', id: m.id, pcmBuf: em }, [em]); }
             })();
           } else if (m.type === 'reqDisk') {
