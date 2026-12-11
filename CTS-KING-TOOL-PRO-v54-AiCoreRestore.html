@@ -14278,31 +14278,76 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       const decodedFrames = [];
       let dErr = null, feedDone = false, decodedIdx = 0, encodedInPart = 0, totalEncoded = 0, partBaseTsUs = null, prevTs = -1;
       let lastRenderedTSec = 0, lastCodecProgAt = performance.now(), emptySpins = 0;
-      const decoder = new VideoDecoder({ output: frame => { lastCodecProgAt = performance.now(); decodedFrames.push(frame); }, error: e => { dErr = e; } });
-      decoder.configure(decCfg);
+      let decGen = 0, healCount = 0, lastHealSec = -99, needHeal = false;
+      const makeDecoder = () => {
+        const myGen = ++decGen;
+        const dec = new VideoDecoder({
+          output: frame => {
+            if (myGen !== decGen) { try { frame.close(); } catch {} return; }
+            lastCodecProgAt = performance.now();
+            decodedFrames.push(frame);
+          },
+          error: e => { if (myGen === decGen) dErr = e; }
+        });
+        dec.configure(decCfg);
+        return dec;
+      };
+      let decoder = makeDecoder();
       const coolYield = (n) => (n < 2 ? fastYield() : new Promise(r => setTimeout(r, 8)));
+      const tryHealDecoder = (curIdx, loopOffsetUs) => {
+        if (healCount >= 8) return -1;
+        healCount++;
+        const sameSpot = Math.abs(lastRenderedTSec - lastHealSec) < 2.0;
+        lastHealSec = lastRenderedTSec;
+        needHeal = false;
+        decGen++;
+        try { decoder.close(); } catch {}
+        while (decodedFrames.length) { try { decodedFrames.shift().close(); } catch {} }
+        decoder = makeDecoder();
+        const targetSec = lastRenderedTSec + (sameSpot ? 1.5 : 0.25);
+        let nextIdx = samples.length;
+        for (let k = Math.max(0, curIdx - 250); k < samples.length; k++) {
+          const sk = samples[k];
+          if (!sk.is_sync) continue;
+          const cv = Number.isFinite(sk.cts) ? sk.cts : sk.dts;
+          const tK = (loopOffsetUs / 1e6) + (cv / sk.timescale);
+          if (tK >= targetSec) { nextIdx = k; break; }
+        }
+        lastCodecProgAt = performance.now();
+        return nextIdx;
+      };
 
       const feedPromise = (async () => {
         for (let loopIdx = 0; loopIdx < loopCount && !aborted && !dErr && !vErr; loopIdx++) {
           const loopOffsetUs = Math.round(loopIdx * srcDur * 1e6);
           let i = 0;
           while (i < samples.length && !aborted && !dErr && !vErr) {
-            let _w1 = 0;
+            let _w1 = 0, _healed1 = false;
             while ((decoder.decodeQueueSize >= 8 || decodedFrames.length >= 4) && !aborted && !dErr && !vErr) {
-              if (performance.now() - lastCodecProgAt > 60000) { dErr = new Error('Decoder stalled at ' + Math.round(lastRenderedTSec) + 's'); break; }
+              if ((performance.now() - lastCodecProgAt > 15000 && decodedFrames.length === 0) || needHeal) {
+                const ni = tryHealDecoder(i, loopOffsetUs);
+                if (ni < 0) { dErr = new Error('Decoder stalled at ' + Math.round(lastRenderedTSec) + 's'); break; }
+                i = ni; _healed1 = true; break;
+              }
               await coolYield(_w1++);
             }
+            if (_healed1) continue;
             if (aborted || dErr || vErr) break;
             const s0 = samples[i], winStart = s0.offset, winEnd = Math.min(rawFile.size, Math.max(winStart + 2 * 1024 * 1024, s0.offset + s0.size));
             let buf = await rawFile.slice(winStart, winEnd).arrayBuffer();
             while (i < samples.length && !aborted && !dErr && !vErr) {
               const s = samples[i];
               if (s.offset < winStart || s.offset + s.size > winEnd) break;
-              let _w2 = 0;
+              let _w2 = 0, _healed2 = false;
               while ((decoder.decodeQueueSize >= 8 || decodedFrames.length >= 4) && !aborted && !dErr && !vErr) {
-                if (performance.now() - lastCodecProgAt > 60000) { dErr = new Error('Decoder stalled at ' + Math.round(lastRenderedTSec) + 's'); break; }
+                if ((performance.now() - lastCodecProgAt > 15000 && decodedFrames.length === 0) || needHeal) {
+                  const ni = tryHealDecoder(i, loopOffsetUs);
+                  if (ni < 0) { dErr = new Error('Decoder stalled at ' + Math.round(lastRenderedTSec) + 's'); break; }
+                  i = ni; _healed2 = true; break;
+                }
                 await coolYield(_w2++);
               }
+              if (_healed2) break;
               if (aborted || dErr || vErr) break;
               const ctsVal = Number.isFinite(s.cts) ? s.cts : s.dts; const tsUs = loopOffsetUs + Math.round((ctsVal / s.timescale) * 1e6);
               if (tsUs / 1e6 >= renderDur + 0.5) { i = samples.length; break; }
@@ -14319,7 +14364,10 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
 
       while ((!feedDone || decodedFrames.length > 0) && !aborted && !dErr && !vErr) {
         if (!decodedFrames.length) {
-          if (performance.now() - lastCodecProgAt > 60000) { dErr = new Error('Codec stalled at ' + Math.round(lastRenderedTSec) + 's'); break; }
+          if (performance.now() - lastCodecProgAt > 15000) {
+            if (!feedDone && healCount < 8) { needHeal = true; lastCodecProgAt = performance.now(); }
+            else { dErr = new Error('Codec stalled at ' + Math.round(lastRenderedTSec) + 's'); break; }
+          }
           await coolYield(emptySpins++);
           continue;
         }
@@ -14730,7 +14778,8 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         if (pIdx === 0) { const pv = document.getElementById('expPreviewVideo'); if (blob.size <= 25 * 1024 * 1024) { pv.style.display = 'block'; pv.src = url; } else pv.style.display = 'none'; }
       }
 
-      const res = await new Promise(resolve => {
+      window.__ctsLastExpErr76 = '';
+  const res = await new Promise(resolve => {
         const pendingPartSaves = [];
         worker.onmessage = e => {
           const m = e.data;
@@ -14879,12 +14928,15 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       }
     } catch (e) {
       if (!exportAbort) {
-        if (pt) { pt.textContent = '❌ Export បញ្ហា៖ ' + e.message; pt.style.color = '#fca5a5'; }
+        window.__ctsLastExpErr76 = e?.message || String(e);
+      if (pt) { pt.textContent = '❌ Export បញ្ហា៖ ' + e.message; pt.style.color = '#fca5a5'; }
       if (!window.__ctsBatchOn || window.__ctsBatchFinalTry76) toast('❌ Export បញ្ហា៖ ' + e.message);
       }
     } finally {
       try { if (keepAlive16) keepAlive16.pause(); } catch {}
-      try { document.title = origTitle; } catch {}
+    try { URL.revokeObjectURL(workerUrl); } catch {}
+    if (window.__ctsBatchOn) { try { if (sharedAudioCtx && sharedAudioCtx.state !== 'closed') sharedAudioCtx.close().catch(() => {}); sharedAudioCtx = null; } catch {} }
+    try { document.title = origTitle; } catch {}
       releaseWakeLock();
       bgmComp = null; vidComp = null; sponsorComp = null; try { if (Array.isArray(cues)) cues.forEach(c => { c._audioBuf = null; c._bufUrl = null; }); } catch {} try { if (sharedAudioCtx && sharedAudioCtx.state !== 'closed') await sharedAudioCtx.close(); } catch {} sharedAudioCtx = null; await new Promise(r => setTimeout(r, 150));
       sb.disabled = false; sb.textContent = '🚀 ចាប់ផ្ដើម Export Video'; cb.style.display = 'none';
@@ -26603,15 +26655,15 @@ if (typeof window.addLog !== 'function') {
           if(!runErr&&partSavedOk)break;
           if(bStop)break;
           if(attempt===0){
-            if(pTxt)pTxt.textContent='⚠️ ភាគ '+(i+1)+' ជួបបញ្ហា សម្រាក 4s រួចសាកម្តងទៀត...';
+            if(pTxt)pTxt.textContent='⚠️ ភាគ '+(i+1)+' ជួបបញ្ហា'+(window.__ctsLastExpErr76?' ('+window.__ctsLastExpErr76+')':'')+' — សម្រាក 4s រួចសាកម្តងទៀត...';
             await new Promise(r=>setTimeout(r,4000));
           }else{
-            throw runErr||new Error('Export ភាគ '+(i+1)+' មិនសម្រេច');
+            throw runErr||new Error('Export ភាគ '+(i+1)+' មិនសម្រេច'+(window.__ctsLastExpErr76?': '+window.__ctsLastExpErr76:''));
           }
         }
         if(i+1<parts.length&&!bStop){
-          if(pTxt)pTxt.textContent='❄️ សម្រាក 3s សម្អាត RAM មុនចូលភាគ '+(i+2)+'...';
-          await new Promise(r=>setTimeout(r,3000));
+          if(pTxt)pTxt.textContent='❄️ សម្រាក 5s សម្អាត RAM មុនចូលភាគ '+(i+2)+'...';
+          await new Promise(r=>setTimeout(r,5000));
         }
       }
       if(!bStop){
