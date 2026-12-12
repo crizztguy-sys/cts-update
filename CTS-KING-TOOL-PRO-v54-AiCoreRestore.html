@@ -14080,6 +14080,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
           const ad = new AudioData({ format: 'f32', sampleRate: sr, numberOfFrames: frames, numberOfChannels: ch, timestamp: Math.round((t0 - partStart) * 1e6), data });
           audioEncoder.encode(ad); ad.close();
         }
+        await new Promise(r => setTimeout(r, 8));
       }
     }
 
@@ -14182,7 +14183,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         if (navigator.storage?.getDirectory) {
           const r = await navigator.storage.getDirectory();
           for await (const [nm] of r.entries()) {
-            if (nm.startsWith('cts_exp_')) await r.removeEntry(nm).catch(() => {});
+            if (nm.startsWith('cts_exp_') || nm.startsWith('cts_main_')) await r.removeEntry(nm).catch(() => {});
           }
         }
       } catch {}
@@ -14595,7 +14596,8 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
     const bgmVol = parseFloat(document.getElementById('bgmVol')?.value || '0.35');
     const spd = parseFloat(document.getElementById('ttsSpeed')?.value || '1') || 1;
     const rawFile = hasV ? (window.__ctsRawVideoFile || (vidBlobUrl ? await fetch(vidBlobUrl).then(r => r.blob()).catch(() => null) : null)) : null;
-    const logoBmp = await ensureLogoBitmap();
+    if (window.__ctsBatchOn && vid) { try { vid.pause(); vid.removeAttribute('src'); vid.load(); } catch {} }
+  const logoBmp = await ensureLogoBitmap();
     const bgBmp = (!hasV && hasB && bgImg.complete) ? await createImageBitmap(bgImg).catch(() => null) : null;
     const sponsorData = (pro.sponsorOn && sponsorFile) ? await Promise.race([extractSponsorFrames(sponsorFile).catch(() => null), new Promise(r => setTimeout(() => r(null), 12000))]) : null;
     const cuesLite = cues.map(c => ({ start: c.start, end: c.end, text: (c.km || c.src || '').trim() }));
@@ -14642,7 +14644,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         for (let i = sI; i <= eI; i++) speechMask[i] = 1;
         if (!c.audioUrl) continue;
         try {
-          let b = expCueCache.get(c.audioUrl); if (!b) { b = await decodeUrlToAudioBuffer(c.audioUrl, sharedAudioCtx); if (b) { if (expCueCache.size >= 6) expCueCache.delete(expCueCache.keys().next().value); expCueCache.set(c.audioUrl, b); } }
+          let b = expCueCache.get(c.audioUrl); if (!b) { b = await decodeUrlToAudioBuffer(c.audioUrl, sharedAudioCtx); if (b) { if (expCueCache.size >= 2) expCueCache.delete(expCueCache.keys().next().value); expCueCache.set(c.audioUrl, b); } }
           if (!b) continue;
           const c0 = b.getChannelData(0), bSr = b.sampleRate;
           for (let i = 0; i < totF; i++) {
@@ -14686,7 +14688,11 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         if (!window.CtsBridge || typeof window.CtsBridge.startSaveFile !== 'function') return '';
         const hid = window.CtsBridge.startSaveFile(fname, 'video/mp4');
         if (!hid) throw new Error('មិនអាចបង្កើត File ក្នុង Download/CTS-KING-PRO បានទេ');
-        const CHUNK = 1024 * 1024;
+        try { expCueCache.clear(); } catch {}
+    if (window.__ctsBatchOn && !(parseInt(document.getElementById('expSplitMins')?.value || '0', 10) > 0)) {
+      try { if (sharedAudioCtx && sharedAudioCtx.state !== 'closed') { await sharedAudioCtx.close(); sharedAudioCtx = null; } } catch {}
+    }
+    const CHUNK = 512 * 1024;
         const sendSlice = async (slice) => {
           const b64 = await new Promise((rs, rj) => {
             const fr = new FileReader();
@@ -14710,7 +14716,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
                   await sendSlice(sub);
                   sent += sub.size;
                   if (onPct) onPct(Math.min(99, Math.round((sent / Math.max(1, tot)) * 100)));
-                  await new Promise(r => setTimeout(r, 1));
+                  await new Promise(r => setTimeout(r, 8));
                 }
               }
             }
@@ -14719,7 +14725,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
               const sl = source.slice(off, off + CHUNK);
               await sendSlice(sl);
               if (onPct) onPct(Math.min(99, Math.round(((off + sl.size) / Math.max(1, source.size)) * 100)));
-              await new Promise(r => setTimeout(r, 1));
+              await new Promise(r => setTimeout(r, 8));
             }
           }
           const sp = window.CtsBridge.finishSaveFile(hid);
