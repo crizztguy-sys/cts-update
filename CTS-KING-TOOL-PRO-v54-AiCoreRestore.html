@@ -13858,17 +13858,19 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
           const sx = Math.max(0, bx - pad), sy = Math.max(0, by - pad);
           const ex = Math.min(cw, bx + bw + pad), ey = Math.min(ch, by + bh + pad);
           const sw = Math.max(8, ex - sx), sh = Math.max(8, ey - sy);
-          if (!blurTmpCvs) blurTmpCvs = new OffscreenCanvas(sw, sh);
-          if (blurTmpCvs.width !== sw || blurTmpCvs.height !== sh) { blurTmpCvs.width = sw; blurTmpCvs.height = sh; }
-          const btx = blurTmpCvs.getContext('2d');
-          btx.clearRect(0, 0, sw, sh);
-          btx.filter = 'blur(' + rad + 'px)';
-          btx.drawImage(ctx.canvas, sx, sy, sw, sh, 0, 0, sw, sh);
-          btx.filter = 'none';
-          ctx.beginPath();
-          if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 10); else ctx.rect(bx, by, bw, bh);
-          ctx.clip();
-          ctx.drawImage(blurTmpCvs, bx - sx, by - sy, bw, bh, bx, by, bw, bh);
+  const bScale = 0.25, dw = Math.max(8, Math.round(sw * bScale)), dh = Math.max(8, Math.round(sh * bScale));
+  if (!blurTmpCvs) blurTmpCvs = new OffscreenCanvas(dw, dh);
+  if (blurTmpCvs.width !== dw || blurTmpCvs.height !== dh) { blurTmpCvs.width = dw; blurTmpCvs.height = dh; }
+  const btx = blurTmpCvs.getContext('2d');
+  btx.clearRect(0, 0, dw, dh);
+  btx.filter = 'blur(' + Math.max(1.5, rad * bScale).toFixed(1) + 'px)';
+  btx.drawImage(ctx.canvas, sx, sy, sw, sh, 0, 0, dw, dh);
+  btx.filter = 'none';
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 10); else ctx.rect(bx, by, bw, bh);
+  ctx.clip();
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(blurTmpCvs, (bx - sx) * bScale, (by - sy) * bScale, bw * bScale, bh * bScale, bx, by, bw, bh);
           ctx.fillStyle = bst === 'frosted' ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.06)';
           ctx.fillRect(bx, by, bw, bh);
           ctx.strokeStyle = 'rgba(255,255,255,0.18)';
@@ -14160,7 +14162,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
 
       const decCfg = { codec: vTrack.codec, codedWidth: vTrack.video?.width || vTrack.track_width, codedHeight: vTrack.video?.height || vTrack.track_height, hardwareAcceleration: 'no-preference' };
       if (desc) decCfg.description = desc;
-      if (pro?._softDec || renderDur > 120) {
+      if (pro?._softDec) {
         try {
           const swDec = Object.assign({}, decCfg, { hardwareAcceleration: 'prefer-software' });
           if ((await VideoDecoder.isConfigSupported(swDec))?.supported) decCfg.hardwareAcceleration = 'prefer-software';
