@@ -14150,10 +14150,10 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       }
 
       if (!rawFile || !('VideoDecoder' in self)) return self.postMessage({ type: 'fallback', reason: 'No MP4/VideoDecoder' });
-      const info = await parseMp4StructureFast(rawFile);
+      let info = await parseMp4StructureFast(rawFile);
       if (!info || !info.samples.length) return self.postMessage({ type: 'fallback', reason: 'Non-standard/fMP4' });
 
-      const { vTrack, samples, desc, rotDeg } = info;
+      let { vTrack, samples, desc, rotDeg } = info;
       const srcDur = (vTrack.duration && vTrack.timescale) ? (vTrack.duration / vTrack.timescale) : renderDur;
       const srcFps = (samples.length && srcDur > 0) ? (samples.length / srcDur) : fps;
       const dropFactor = srcFps > 32 ? Math.max(2, Math.round(srcFps / 30)) : 1;
@@ -14181,7 +14181,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         if (navigator.storage?.getDirectory) {
           const r = await navigator.storage.getDirectory();
           for await (const [nm] of r.entries()) {
-            if (nm.startsWith('cts_exp_')) await r.removeEntry(nm).catch(() => {});
+            if (nm.startsWith('cts_exp_') || nm.startsWith('cts_main_')) await r.removeEntry(nm).catch(() => {});
           }
         }
       } catch {}
@@ -14258,14 +14258,14 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
           const loopOffsetUs = Math.round(loopIdx * srcDur * 1e6);
           let i = 0;
           while (i < samples.length && !aborted && !dErr && !vErr) {
-            while ((decoder.decodeQueueSize >= 8 || decodedFrames.length >= 4) && !aborted && !dErr && !vErr) await fastYield();
+            while ((decoder.decodeQueueSize >= 5 || decodedFrames.length >= 2) && !aborted && !dErr && !vErr) await fastYield();
             if (aborted || dErr || vErr) break;
             const s0 = samples[i], winStart = s0.offset, winEnd = Math.min(rawFile.size, Math.max(winStart + 2 * 1024 * 1024, s0.offset + s0.size));
             const buf = await rawFile.slice(winStart, winEnd).arrayBuffer();
             while (i < samples.length && !aborted && !dErr && !vErr) {
               const s = samples[i];
               if (s.offset < winStart || s.offset + s.size > winEnd) break;
-              while ((decoder.decodeQueueSize >= 8 || decodedFrames.length >= 4) && !aborted && !dErr && !vErr) await fastYield();
+              while ((decoder.decodeQueueSize >= 5 || decodedFrames.length >= 2) && !aborted && !dErr && !vErr) await fastYield();
               if (aborted || dErr || vErr) break;
               const ctsVal = Number.isFinite(s.cts) ? s.cts : s.dts; const tsUs = loopOffsetUs + Math.round((ctsVal / s.timescale) * 1e6);
               if (tsUs / 1e6 >= renderDur + 0.5) { i = samples.length; break; }
@@ -14323,13 +14323,16 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         }
       }
 
+      self.postMessage({ type: 'progText', text: '⏳ កំពុងបញ្ចប់ Decoder...' });
       await feedPromise;
       while (decodedFrames.length) { try { decodedFrames.shift().close(); } catch {} }
+      try { if (samples) samples.length = 0; samples = null; info = null; } catch {}
       if (dErr || vErr || totalEncoded < 2) {
         try { videoEncoder?.close(); } catch {}
         try { audioEncoder?.close(); } catch {}
         return self.postMessage({ type: 'fallback', reason: dErr?.message || vErr?.message || 'Decode err' });
       }
+      self.postMessage({ type: 'progText', text: '⏳ កំពុងបិទ Video Encoder...' });
       await closePart(currentPart);
       if (!aborted) self.postMessage({ type: 'done' });
     }
@@ -14444,6 +14447,8 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
     const cuesEnd = cues.reduce((m, c) => Math.max(m, c.end), 0);
     const vidDur = (hasV && vid.duration && isFinite(vid.duration)) ? vid.duration : 0;
     const renderDur = loopBgVid ? Math.max(cuesEnd + 0.4, vidDur, 4) : (vidDur > 0 ? Math.max(vidDur, cuesEnd + 0.4) : Math.max(cuesEnd + 0.4, 4));
+    if (window.__ctsBatchOn && vid) { try { vid.pause(); vid.removeAttribute('src'); vid.load(); } catch {} }
+    try { indexedDB.deleteDatabase('cts_stream_tmp_db'); } catch {}
 
     const cfg = {
       incSub: document.getElementById('expIncSub').checked,
