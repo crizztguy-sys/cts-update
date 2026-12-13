@@ -14067,10 +14067,14 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       }
 
     async function encodeAudioPart(audioEncoder, aacCfg, partStart, partEnd) {
-      const sr = aacCfg.sampleRate, ch = aacCfg.numberOfChannels, winSec = 30, chunkF = 4096;
+      const sr = aacCfg.sampleRate, ch = aacCfg.numberOfChannels, winSec = 20, chunkF = 4096;
+      let _wIx = 0;
       for (let ws = partStart; ws < partEnd; ws += winSec) {
         if (aborted || audioEncoder.state === 'closed') break;
+        const apct = Math.round(((ws - partStart) / Math.max(1, partEnd - partStart)) * 100);
+        self.postMessage({ type: 'progText', text: '🔊 ភ្ជាប់សំឡេង ' + apct + '%...' });
         const we = Math.min(partEnd, ws + winSec), mono = new Float32Array(await reqAudioFromMain(ws, we)), totF = mono.length;
+        if (++_wIx % 8 === 0) await new Promise(r => setTimeout(r, 15));
         for (let off = 0; off < totF; off += chunkF) {
           if (aborted || audioEncoder.state === 'closed') break;
           const frames = Math.min(chunkF, totF - off), t0 = ws + off / sr;
@@ -14223,11 +14227,13 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         } else {
           try { if (audioEncoder && audioEncoder.state !== 'closed') audioEncoder.close(); } catch {}
         }
+        self.postMessage({ type: 'progText', text: '📦 កំពុងបិទ File MP4 (finalize)...' });
         muxer.finalize();
         if (!aborted) {
           if (opfsA && opfsF) {
             try { opfsA.flush(); opfsA.close(); } catch {}
             const f = await opfsF.getFile();
+            self.postMessage({ type: 'progText', text: '💾 កំពុងត្រៀម Save (' + Math.round(f.size / (1024 * 1024)) + ' MB)...' });
             target = null; muxer = null; opfsA = null; opfsF = null;
             self.postMessage({ type: 'partDone', pIdx: pi, numParts, partDur: partEnd - partStart, file: f });
           } else {
@@ -14583,22 +14589,19 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
               if (!window.__ctsBatchOn && window.CtsBridge && typeof window.CtsBridge.startSaveFile === 'function' && blob.size > 40 * 1024 * 1024) {
                 const hid = window.CtsBridge.startSaveFile(fname, 'video/mp4');
                 if (hid) {
-                  const CHUNK = 1024 * 1024;
+                  const CHUNK = 256 * 1024;
+                  const u8B64 = (u8) => { let o = ''; for (let k = 0; k < u8.length; k += 0x2000) o += String.fromCharCode.apply(null, u8.subarray(k, k + 0x2000)); return btoa(o); };
+                  let _sci = 0;
                   try {
                     for (let off = 0; off < blob.size; off += CHUNK) {
                       const sl = blob.slice(off, off + CHUNK);
-                      const b64 = await new Promise((rs, rj) => {
-                        const fr = new FileReader();
-                        fr.onload = () => { const s = fr.result || ''; const ix = s.indexOf(','); rs(ix >= 0 ? s.slice(ix + 1) : s); };
-                        fr.onerror = () => rj(new Error('Read error'));
-                        fr.readAsDataURL(sl);
-                      });
+                      const b64 = u8B64(new Uint8Array(await sl.arrayBuffer()));
                       if (!window.CtsBridge.appendSaveChunk(hid, b64)) throw new Error('Save error');
                       const spct = Math.min(99, Math.round(((off + sl.size) / Math.max(1, blob.size)) * 100));
                       if (pt) pt.textContent = '💾 កំពុងរក្សាទុកចូល Download/CTS-KING-PRO/ (' + spct + '%)';
                       document.getElementById('expProgPct').textContent = spct + '%';
                       document.getElementById('expProgFill').style.width = spct + '%';
-                      await new Promise(r => setTimeout(r, 2));
+                      if (++_sci % 8 === 0) await new Promise(r => setTimeout(r, 3));
                     }
                     const sp = window.CtsBridge.finishSaveFile(hid) || ('Download/CTS-KING-PRO/' + fname);
                     const mb = (blob.size / (1024 * 1024)).toFixed(1);
@@ -25863,7 +25866,7 @@ if (typeof window.addLog !== 'function') {
               if(!wAb||s.offset<wS||s.offset+s.size>wE){wS=s.offset;wE=Math.min(f.size,Math.max(wS+WIN,s.offset+s.size));wAb=await f.slice(wS,wE).arrayBuffer();}
               const sd=Number.isFinite(s.dts)?s.dts:s.cts,rt=Math.max(0,Math.round(((sd/s.timescale)-bT)*1e6)),tu=pT<0?rt:Math.max(pT+1,rt);pT=tu;
               const du=Math.max(1000,Math.round((s.duration/s.timescale)*1e6));
-              adec.decode(new EncodedAudioChunk({type:'key',timestamp:tu,duration:du,data:new Uint8Array(wAb,s.offset-wS,s.size)}));
+              try{adec.decode(new EncodedAudioChunk({type:'key',timestamp:tu,duration:du,data:new Uint8Array(wAb,s.offset-wS,s.size)}));}catch(dx){dErr=dx;break;}
             }
             wAb=null;
             await Promise.race([adec.flush(),new Promise(r=>setTimeout(r,15000))]);
@@ -26254,20 +26257,16 @@ if (typeof window.addLog !== 'function') {
     if(!window.CtsBridge||typeof window.CtsBridge.startSaveFile!=='function')return '';
     const handleId=window.CtsBridge.startSaveFile(fname,'video/mp4');
     if(!handleId)throw new Error('មិនអាចបង្កើត File ក្នុង Download/CTS-KING-PRO បានទេ');
-    const CHUNK=1024*1024;
+    const CHUNK=256*1024;
+    const u8B64=(u8)=>{let o='';for(let k=0;k<u8.length;k+=0x2000)o+=String.fromCharCode.apply(null,u8.subarray(k,k+0x2000));return btoa(o);};
     try{
       let _ci=0;
       for(let off=0;off<blob.size;off+=CHUNK){
         const slice=blob.slice(off,off+CHUNK);
-        const b64=await new Promise((res,rej)=>{
-          const fr=new FileReader();
-          fr.onload=()=>{const s=fr.result||'';const ix=s.indexOf(',');res(ix>=0?s.slice(ix+1):s);};
-          fr.onerror=()=>rej(new Error('Read error'));
-          fr.readAsDataURL(slice);
-        });
+        const b64=u8B64(new Uint8Array(await slice.arrayBuffer()));
         if(!window.CtsBridge.appendSaveChunk(handleId,b64))throw new Error('សរសេរ File មិនបានសម្រេច');
         if(onPct)onPct(Math.min(99,Math.round(((off+slice.size)/Math.max(1,blob.size))*100)));
-        await new Promise(r=>setTimeout(r,(++_ci%4===0)?4:1));
+        await new Promise(r=>setTimeout(r,(++_ci%8===0)?3:0));
       }
       const savedPath=window.CtsBridge.finishSaveFile(handleId);
       if(onPct)onPct(100);
