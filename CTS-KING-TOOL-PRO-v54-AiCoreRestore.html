@@ -25854,24 +25854,28 @@ if (typeof window.addLog !== 'function') {
             },
             error:e=>{dErr=e;}
           });
-          adec.configure(dCfg);
-          let wS=0,wE=0,wAb=null,pT=-1;
-          for(const s of sl){
-            if(dErr)break;
-            if(s.offset<0||s.offset+s.size>f.size)continue;
-            if(!wAb||s.offset<wS||s.offset+s.size>wE){wS=s.offset;wE=Math.min(f.size,Math.max(wS+WIN,s.offset+s.size));wAb=await f.slice(wS,wE).arrayBuffer();}
-            const sd=Number.isFinite(s.dts)?s.dts:s.cts,rt=Math.max(0,Math.round(((sd/s.timescale)-bT)*1e6)),tu=pT<0?rt:Math.max(pT+1,rt);pT=tu;
-            const du=Math.max(1000,Math.round((s.duration/s.timescale)*1e6));
-            adec.decode(new EncodedAudioChunk({type:'key',timestamp:tu,duration:du,data:new Uint8Array(wAb,s.offset-wS,s.size)}));
-          }
-          wAb=null;
-          await Promise.race([adec.flush(),new Promise(r=>setTimeout(r,15000))]);
-          try{adec.close();}catch{}
-          if(!dErr&&totF>0){
-            const ab=new AudioBuffer({length:totF,numberOfChannels:oCh,sampleRate:oSr});
-            const m0=new Float32Array(totF);let off=0;for(const x of c0L){m0.set(x,off);off+=x.length;}ab.copyToChannel(m0,0);
-            if(oCh>1&&c1L.length){const m1=new Float32Array(totF);off=0;for(const x of c1L){m1.set(x,off);off+=x.length;}ab.copyToChannel(m1,1);}
-            return ab;
+          try{
+            adec.configure(dCfg);
+            let wS=0,wE=0,wAb=null,pT=-1;
+            for(const s of sl){
+              if(dErr)break;
+              if(s.offset<0||s.offset+s.size>f.size)continue;
+              if(!wAb||s.offset<wS||s.offset+s.size>wE){wS=s.offset;wE=Math.min(f.size,Math.max(wS+WIN,s.offset+s.size));wAb=await f.slice(wS,wE).arrayBuffer();}
+              const sd=Number.isFinite(s.dts)?s.dts:s.cts,rt=Math.max(0,Math.round(((sd/s.timescale)-bT)*1e6)),tu=pT<0?rt:Math.max(pT+1,rt);pT=tu;
+              const du=Math.max(1000,Math.round((s.duration/s.timescale)*1e6));
+              adec.decode(new EncodedAudioChunk({type:'key',timestamp:tu,duration:du,data:new Uint8Array(wAb,s.offset-wS,s.size)}));
+            }
+            wAb=null;
+            await Promise.race([adec.flush(),new Promise(r=>setTimeout(r,15000))]);
+            if(!dErr&&totF>0){
+              const ab=new AudioBuffer({length:totF,numberOfChannels:oCh,sampleRate:oSr});
+              let m0=new Float32Array(totF),off=0;for(const x of c0L){m0.set(x,off);off+=x.length;}ab.copyToChannel(m0,0);m0=null;
+              if(oCh>1&&c1L.length){let m1=new Float32Array(totF);off=0;for(const x of c1L){m1.set(x,off);off+=x.length;}ab.copyToChannel(m1,1);m1=null;}
+              return ab;
+            }
+          }finally{
+            try{adec.close();}catch{}
+            c0L.length=0;c1L.length=0;
           }
         }
       }catch{}
@@ -26231,7 +26235,8 @@ if (typeof window.addLog !== 'function') {
   const bPut=async(o)=>{const d=await openB(B_DB,B_ST);return new Promise((r,j)=>{const t=d.transaction(B_ST,'readwrite');t.objectStore(B_ST).put(o);t.oncomplete=()=>{d.close();r();};t.onerror=e=>{d.close();j(e.target.error);};});};
   const bGet=async(id)=>{const d=await openB(B_DB,B_ST);return new Promise((r,j)=>{const t=d.transaction(B_ST,'readonly'),q=t.objectStore(B_ST).get(id);q.onsuccess=()=>{d.close();r(q.result||null);};q.onerror=e=>{d.close();j(e.target.error);};});};
   const bClr=async()=>{const d=await openB(B_DB,B_ST);return new Promise((r,j)=>{const t=d.transaction(B_ST,'readwrite');t.objectStore(B_ST).clear();t.oncomplete=()=>{d.close();r();};q.onerror=e=>{d.close();j(e.target.error);};});};
-  const getDoneParts=async()=>{const d=await openB(P_DB,P_ST);return new Promise((r,j)=>{const t=d.transaction(P_ST,'readonly'),q=t.objectStore(P_ST).getAll();q.onsuccess=()=>{d.close();r((q.result||[]).filter(p=>p&&p.status==='done'&&p.videoBlob).sort((a,b)=>a.partIndex-b.partIndex));};q.onerror=e=>{d.close();j(e.target.error);};});};
+  const getDoneParts=async()=>{const d=await openB(P_DB,P_ST);return new Promise((r,j)=>{const t=d.transaction(P_ST,'readonly'),out=[],q=t.objectStore(P_ST).openCursor();q.onsuccess=e=>{const c=e.target.result;if(!c){d.close();r(out.sort((a,b)=>a.partIndex-b.partIndex));return;}const v=c.value;if(v&&v.status==='done'&&v.videoBlob)out.push({id:v.id,partIndex:v.partIndex});c.continue();};q.onerror=e=>{d.close();j(e.target.error);};});};
+  const getOnePart=async(id)=>{const d=await openB(P_DB,P_ST);return new Promise((r,j)=>{const t=d.transaction(P_ST,'readonly'),q=t.objectStore(P_ST).get(id);q.onsuccess=()=>{d.close();r(q.result||null);};q.onerror=e=>{d.close();j(e.target.error);};});};
 
   let bRun=false,bStop=false;
   const revokeCur=()=>{
@@ -26251,6 +26256,7 @@ if (typeof window.addLog !== 'function') {
     if(!handleId)throw new Error('មិនអាចបង្កើត File ក្នុង Download/CTS-KING-PRO បានទេ');
     const CHUNK=1024*1024;
     try{
+      let _ci=0;
       for(let off=0;off<blob.size;off+=CHUNK){
         const slice=blob.slice(off,off+CHUNK);
         const b64=await new Promise((res,rej)=>{
@@ -26261,7 +26267,7 @@ if (typeof window.addLog !== 'function') {
         });
         if(!window.CtsBridge.appendSaveChunk(handleId,b64))throw new Error('សរសេរ File មិនបានសម្រេច');
         if(onPct)onPct(Math.min(99,Math.round(((off+slice.size)/Math.max(1,blob.size))*100)));
-        await new Promise(r=>setTimeout(r,2));
+        await new Promise(r=>setTimeout(r,(++_ci%4===0)?4:1));
       }
       const savedPath=window.CtsBridge.finishSaveFile(handleId);
       if(onPct)onPct(100);
@@ -26318,7 +26324,8 @@ if (typeof window.addLog !== 'function') {
       const startSel=document.getElementById('cts75BatchStartSel');
       const startIdx=Math.max(0,Math.min(parts.length-1,parseInt(startSel?.value||'0',10)||0));
       for(let i=startIdx;i<parts.length&&!bStop;i++){
-        const p=parts[i];
+        let p=await getOnePart(parts[i].id);
+        if(!p||!p.videoBlob)continue;
         if(pTxt)pTxt.textContent='⚡ កំពុង Export ភាគ '+(i+1)+'/'+parts.length+' (រៀបចំ...)';
         if(pPct)pPct.textContent='0%';if(pFill)pFill.style.width='0%';
 
@@ -26365,10 +26372,10 @@ if (typeof window.addLog !== 'function') {
         };
 
         await window.startVideoExport();
-        revokeCur();cues=[];
+        revokeCur();cues=[];p=null;window.__ctsRawVideoFile=null;
         try{vid.pause();vid.removeAttribute('src');vid.load();}catch{}
         try{if(navigator.storage?.getDirectory){const r=await navigator.storage.getDirectory();for await(const [nm]of r.entries()){if(nm.startsWith('cts_exp_'))await r.removeEntry(nm).catch(()=>{});}}}catch{}
-        await new Promise(r=>setTimeout(r,1200));
+        await new Promise(r=>setTimeout(r,i+1<parts.length&&!bStop?3000:400));
       }
       if(!bStop){
         if(pTxt)pTxt.textContent='🎉 Export គ្រប់ភាគ ('+parts.length+'/'+parts.length+') រួចរាល់ ១០០%!';
@@ -26421,6 +26428,7 @@ if (typeof window.addLog !== 'function') {
     document.getElementById('cts75BatchAllBtn').onclick=runBatchExport75;
     document.getElementById('cts75BatchStopBtn').onclick=()=>{bStop=true;try{if(typeof cancelVideoExport==='function')cancelVideoExport();}catch{}};
     const refreshStartSel=async()=>{
+      if(bRun)return;
       const sel=document.getElementById('cts75BatchStartSel');if(!sel)return;
       const pts=await getDoneParts().catch(()=>[]);
       const prev=sel.value;
