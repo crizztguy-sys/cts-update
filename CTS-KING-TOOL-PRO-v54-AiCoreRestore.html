@@ -14533,7 +14533,9 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
           let b = expCueCache.get(c.audioUrl); if (!b) { b = await decodeUrlToAudioBuffer(c.audioUrl, sharedAudioCtx); if (b) { if (expCueCache.size >= 6) expCueCache.delete(expCueCache.keys().next().value); expCueCache.set(c.audioUrl, b); } }
           if (!b) continue;
           const c0 = b.getChannelData(0), bSr = b.sampleRate;
-          for (let i = 0; i < totF; i++) {
+          const cDur = c0.length / (spd * bSr);
+          const iS = Math.max(0, Math.floor((c.start - ws) * sr)), iE = Math.min(totF, Math.ceil((c.start + cDur - ws) * sr));
+          for (let i = iS; i < iE; i++) {
             const lt = (ws + i / sr) - c.start;
             if (lt >= 0) { const fx = lt * spd * bSr, i0 = fx | 0; if (i0 >= 0 && i0 < c0.length) { const i1 = Math.min(c0.length - 1, i0 + 1); mono[i] += c0[i0] + (c0[i1] - c0[i0]) * (fx - i0); } }
           }
@@ -25913,7 +25915,8 @@ if (typeof window.addLog !== 'function') {
       const dur=lPr._vDur||(lPr._vDur=(lPr.vSamples||[]).reduce((m,s)=>Math.max(m,(s.cts+s.duration)/s.timescale),0)||600);lPr.vSamples=null;
       const ab=await extAud57(rf,lPr,ws%dur,Math.min(dur,(ws%dur)+(we-ws)),sharedAudioCtx);if(!ab)return;
       const c0=ab.getChannelData(0),c1=ab.numberOfChannels>1?ab.getChannelData(1):null,bSr=ab.sampleRate*(cp||1),vr=safeGet('cts_king_vr_cfg',{})||{},dk=(Array.isArray(list)&&list.some(c=>c.audioUrl))?list:null,bgF=vr.enabled?Math.max(0,Math.min(1.5,(vr.bgGainPct??100)/100)):1.0;
-      for(let i=0;i<mono.length;i++){const tA=ws+i/oSr,fx=(tA-ws)*bSr;if(fx>=0){const i0=Math.min(c0.length-1,fx|0),i1=Math.min(c0.length-1,i0+1),fr=fx-(fx|0),s0=c1?(c0[i0]+c1[i0])*0.5:c0[i0],s1=c1?(c0[i1]+c1[i1])*0.5:c0[i1];let v=s0+(s1-s0)*fr;v*=(dk&&dk.some(c=>c.audioUrl&&tA>=c.start-0.05&&tA<=c.end+0.08))?0.025:(vr.enabled?Math.max(0,Math.min(1.5,(vr.bgGainPct??100)/100)):1.0);mono[i]+=v*vv;}}
+      let dkM=null;if(dk){dkM=new Uint8Array(mono.length);for(let k=0;k<dk.length;k++){const c=dk[k];if(!c||!c.audioUrl||c.end+0.08<ws||c.start-0.05>ws+mono.length/oSr)continue;const sI=Math.max(0,Math.floor((c.start-0.05-ws)*oSr)),eI=Math.min(mono.length-1,Math.ceil((c.end+0.08-ws)*oSr));for(let j=sI;j<=eI;j++)dkM[j]=1;}}
+      for(let i=0;i<mono.length;i++){const fx=(i/oSr)*bSr;if(fx>=0){const i0=Math.min(c0.length-1,fx|0),i1=Math.min(c0.length-1,i0+1),fr=fx-(fx|0),s0=c1?(c0[i0]+c1[i0])*0.5:c0[i0],s1=c1?(c0[i1]+c1[i1])*0.5:c0[i1];let v=s0+(s1-s0)*fr;v*=(dkM&&dkM[i])?0.025:bgF;mono[i]+=v*vv;}}
     }catch{}
   };
 
