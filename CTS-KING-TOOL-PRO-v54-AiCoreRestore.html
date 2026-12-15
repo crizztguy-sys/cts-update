@@ -13760,6 +13760,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
 
     let aborted = false, audioReqSeq = 1;
     const audioWaiters = new Map();
+    const pin99 = tag => { try { self.postMessage({ type: 'pin99', tag }); } catch {} };
     function reqAudioFromMain(ws, we) {
       return new Promise((res, rej) => { const id = audioReqSeq++; audioWaiters.set(id, { res, rej }); self.postMessage({ type: 'reqAudio', id, ws, we }); });
     }
@@ -14226,7 +14227,9 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
 
       const closePart = async pi => {
         if (!muxer) return;
+        pin99('CLOSE_PART_' + pi);
         try { if (videoEncoder && videoEncoder.state !== 'closed') { await Promise.race([videoEncoder.flush(), new Promise(r => setTimeout(r, 10000))]); videoEncoder.close(); } } catch {}
+        pin99('VENC_FLUSH_DONE_' + pi);
         if (pi + 1 >= numParts) {
           try { canvas.width = 1; canvas.height = 1; } catch {}
           try { if (blurTmpCvs) { blurTmpCvs.width = 1; blurTmpCvs.height = 1; blurTmpCvs = null; } } catch {}
@@ -14241,6 +14244,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
           await new Promise(r => setTimeout(r, 100));
         }
         if (!aborted && audioEncoder && !aErr) {
+          pin99('AUD_START_' + pi);
           self.postMessage({ type: 'progText', text: '🔊 កំពុងភ្ជាប់សំឡេង MP4...' });
           await encodeAudioPart(audioEncoder, aacCfg, partStart, partEnd);
           if (!aErr && audioEncoder.state !== 'closed') { try { await Promise.race([audioEncoder.flush(), new Promise(r => setTimeout(r, 8000))]); } catch {} }
@@ -14248,14 +14252,17 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         } else {
           try { if (audioEncoder && audioEncoder.state !== 'closed') audioEncoder.close(); } catch {}
         }
+        pin99('MUX_FINALIZE_' + pi);
         self.postMessage({ type: 'progText', text: '📦 កំពុងបិទ File MP4 (finalize)...' });
         muxer.finalize();
         if (!aborted) {
           if (opfsA && opfsF) {
+            pin99('OPFS_GETFILE_' + pi);
             try { opfsA.flush(); opfsA.close(); } catch {}
             const f = await opfsF.getFile();
             self.postMessage({ type: 'progText', text: '💾 កំពុងត្រៀម Save (' + Math.round(f.size / (1024 * 1024)) + ' MB)...' });
             target = null; muxer = null; opfsA = null; opfsF = null;
+            pin99('PART_POSTED_' + pi);
             self.postMessage({ type: 'partDone', pIdx: pi, numParts, partDur: partEnd - partStart, file: f });
           } else {
             const ab = target.buffer;
@@ -14328,9 +14335,10 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
             if (_healed1) continue;
             if (aborted || dErr || vErr) break;
             const s0 = samples[i], winStart = s0.offset, winEnd = Math.min(rawFile.size, Math.max(winStart + 2 * 1024 * 1024, s0.offset + s0.size));
-            const buf = await rawFile.slice(winStart, winEnd).arrayBuffer();
+            let buf = await rawFile.slice(winStart, winEnd).arrayBuffer();
             while (i < samples.length && !aborted && !dErr && !vErr) {
               const s = samples[i];
+              if (!s) { i++; continue; }
               if (s.offset < winStart || s.offset + s.size > winEnd) break;
               let _w2 = 0, _healed2 = false;
               while ((decoder.decodeQueueSize >= 5 || decodedFrames.length >= 2) && !aborted && !dErr && !vErr) {
@@ -14346,12 +14354,16 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
               const ctsVal = Number.isFinite(s.cts) ? s.cts : s.dts; const tsUs = loopOffsetUs + Math.round((ctsVal / s.timescale) * 1e6);
               if (tsUs / 1e6 >= renderDur + 0.5) { i = samples.length; break; }
               decoder.decode(new EncodedVideoChunk({ type: s.is_sync ? 'key' : 'delta', timestamp: tsUs, duration: Math.max(1000, Math.round((s.duration / s.timescale) * 1e6)), data: new Uint8Array(buf, s.offset - winStart, s.size) }));
+              if (loopCount === 1 && i >= 350 && samples[i - 350]) samples[i - 350] = null;
               i++;
             }
+            buf = null;
           }
         }
+        pin99('DEC_FLUSH');
         if (!aborted && !dErr) { try { await Promise.race([decoder.flush(), new Promise(r => setTimeout(r, 6000))]); } catch {} }
         try { decoder.close(); } catch {}
+        pin99('FEED_DONE');
         feedDone = true;
       })();
 
@@ -14399,7 +14411,9 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         }
       }
 
+      pin99('LOOP_DONE');
       if (!aborted && !dErr && !vErr && totalEncoded >= 2 && lastRenderedTSec < partEnd - (1 / outFps)) {
+        pin99('PAD_START');
         let padT = lastRenderedTSec + (1 / outFps), _padN = 0, _padAt = performance.now();
         while (padT < partEnd && !aborted && !vErr && videoEncoder.state !== 'closed') {
           let _wp = 0;
@@ -14417,8 +14431,10 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         }
       }
 
+      pin99('PAD_DONE');
       self.postMessage({ type: 'progText', text: '⏳ កំពុងបញ្ចប់ Decoder...' });
       await Promise.race([feedPromise, new Promise(r => setTimeout(r, 8000))]);
+      pin99('FEED_WAIT_DONE');
       while (decodedFrames.length) { try { decodedFrames.shift().close(); } catch {} }
       try { if (samples) samples.length = 0; samples = null; info = null; rawFile = null; if (msg) msg.rawFile = null; } catch {}
       if (dErr || vErr || totalEncoded < 2) {
@@ -14612,7 +14628,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       const crPitch = (document.getElementById('expIncCopyright')?.checked === false) ? 1.0 : (pro.crAudioPitch || 1.0);
 
       // Original Video Audio (with Anti-Copyright pitch shift if enabled!)
-      if (vidComp && vidVol > 0) { const d=vidComp.data,l=d.length,bSr=vidComp.sr*crPitch; for(let i=0;i<totF;i++){const x=(((ws+i/sr)*bSr)%l),i0=x|0,i1=(i0+1)%l;mono[i]+=(d[i0]+(d[i1]-d[i0])*(x-i0))*vidVol;} } else if(!vidComp&&hasV&&!vid.muted&&vidVol>0&&window.__ctsMixLargeVidAud57){await window.__ctsMixLargeVidAud57(ws,we,sr,mono,vidVol,crPitch,activeCues15);}
+      if (vidComp && vidVol > 0) { const d=vidComp.data,l=d.length,bSr=vidComp.sr*crPitch; for(let i=0;i<totF;i++){const x=(((ws+i/sr)*bSr)%l),i0=x|0,i1=(i0+1)%l;mono[i]+=(d[i0]+(d[i1]-d[i0])*(x-i0))*vidVol;} } else if(!vidComp&&hasV&&!vid.muted&&vidVol>0&&window.__ctsMixLargeVidAud57){ if (ws === 0) try { localStorage.setItem('cts_pin_99', JSON.stringify({ t: Date.now(), tag: 'MIX_VID_AUD_0' })); } catch {} await window.__ctsMixLargeVidAud57(ws,we,sr,mono,vidVol,crPitch,activeCues15); }
 
       // Sponsor Video Audio (when active in [sponsorStart, sponsorEnd])
       if (sponsorComp && pro.sponsorOn && pro.sponsorVol > 0) {
@@ -14684,6 +14700,8 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
             document.getElementById('expProgText').textContent = (m.numParts > 1 ? '[ភាគ ' + m.part + '/' + m.numParts + '] ' : '⚡ Pro Studio ') + fmtTime(m.el) + ' / ' + fmtTime(m.renderDur);
             document.getElementById('expEtaTxt').textContent = '🚀 លឿន ' + m.rate.toFixed(1) + 'x (' + Math.round(m.outFps) + ' FPS) | នៅសល់ ' + fmtTime(m.eta) + ' (ប្ដូរ Tab បាន!)';
             document.title = '⏳ ' + m.pct + '% Exporting...';
+          } else if (m.type === 'pin99') {
+            try { localStorage.setItem('cts_pin_99', JSON.stringify({ t: Date.now(), tag: m.tag })); } catch {}
           } else if (m.type === 'progText') {
             document.getElementById('expProgText').textContent = m.text;
             const bTxt = document.getElementById('cts75BatchTxt');
@@ -25940,7 +25958,7 @@ if (typeof window.addLog !== 'function') {
     const mp4=MP4Box.createFile();let ri=null,er=null;mp4.onError=e=>{er=new Error(String(e));};mp4.onReady=i=>{ri=i;};
     let pos=0,fp=0;
     while(pos+8<=f.size&&!ri&&!er){const h=new DataView(await f.slice(pos,Math.min(f.size,pos+16)).arrayBuffer());let sz=h.getUint32(0,false);const ty=String.fromCharCode(h.getUint8(4),h.getUint8(5),h.getUint8(6),h.getUint8(7));if(sz===1)sz=Number(h.getBigUint64(8,false));else if(sz===0)sz=f.size-pos;if(sz<8)break;if(ty!=='mdat'&&sz<=45*1024*1024){const ab=await f.slice(pos,pos+sz).arrayBuffer();ab.fileStart=fp;fp+=ab.byteLength;mp4.appendBuffer(ab);}if(ty==='moov')break;pos+=sz;}
-    if(!ri)mp4.flush();if(er||!ri||!ri.videoTracks?.length)return null;
+    if(!ri)mp4.flush();try{mp4.onReady=null;mp4.onError=null;}catch{}if(er||!ri||!ri.videoTracks?.length)return null;
     const vt=ri.videoTracks[0],vTr=mp4.getTrackById(vt.id),at=ri.audioTracks?.[0]||null,aTr=at?mp4.getTrackById(at.id):null,DS=window.DataStream||window.MP4Box?.DataStream;
     const gVD=tr=>{if(!tr||!DS)return;for(const e of(tr?.mdia?.minf?.stbl?.stsd?.entries||[])){const b=e.avcC||e.hvcC||e.vpcC||e.av1C;if(b){const st=new DS(undefined,0,DS.BIG_ENDIAN);b.write(st);return new Uint8Array(st.buffer.slice(8,st.position));}}};
     const gAD=tr=>{for(const e of(tr?.mdia?.minf?.stbl?.stsd?.entries||[])){const fn=ds=>{for(const d of(ds||[])){if(d.tag===5&&d.data)return new Uint8Array(d.data);if(d.descs){const r=fn(d.descs);if(r)return r;}}};const o=fn(e.esds?.esd?.descs);if(o)return o;}};
@@ -26029,9 +26047,18 @@ if (typeof window.addLog !== 'function') {
       const _bp57=(window.__ctsBatchOn&&window.__ctsBatchPayload)?window.__ctsBatchPayload:null;
       const _vUrl57=_bp57?.vidBlobUrl||vidBlobUrl;
       const rf=_bp57?.videoBlob||window.__ctsRawVideoFile||(_vUrl57?await fetch(_vUrl57).then(r=>r.blob()).catch(()=>null):null);if(!rf)return;
-      if(lUrl!==_vUrl57||!lPr){lPr=await probe57(rf).catch(()=>null);lUrl=_vUrl57;}if(!lPr)return;
+      if(lUrl!==_vUrl57||!lPr){
+        try{localStorage.setItem('cts_pin_99',JSON.stringify({t:Date.now(),tag:'PROBE57_START'}));}catch{}
+        const rawPr=await probe57(rf).catch(()=>null);
+        if(rawPr){
+          const vd=_bp57?.partDuration||((rawPr.vSamples||[]).reduce((m,s)=>Math.max(m,(s.cts+s.duration)/s.timescale),0))||600;
+          const aComp=(rawPr.aSamples||[]).map(s=>({offset:s.offset,size:s.size,dts:s.dts,cts:s.cts,timescale:s.timescale,duration:s.duration}));
+          lPr={_vDur:vd,aTrack:rawPr.aTrack?{codec:rawPr.aTrack.codec,audio:rawPr.aTrack.audio?{channel_count:rawPr.aTrack.audio.channel_count,sample_rate:rawPr.aTrack.audio.sample_rate}:null}:null,aSamples:aComp,aDesc:rawPr.aDesc};
+        }else lPr=null;
+        lUrl=_vUrl57;
+      }if(!lPr)return;
       if(!sharedAudioCtx||sharedAudioCtx.state==='closed')sharedAudioCtx=new(window.AudioContext||window.webkitAudioContext)();
-      const dur=lPr._vDur||(lPr._vDur=(lPr.vSamples||[]).reduce((m,s)=>Math.max(m,(s.cts+s.duration)/s.timescale),0)||600);lPr.vSamples=null;
+      const dur=lPr._vDur||600;
       const ab=await extAud57(rf,lPr,ws%dur,Math.min(dur,(ws%dur)+(we-ws)),sharedAudioCtx);if(!ab)return;
       const c0=ab.getChannelData(0),c1=ab.numberOfChannels>1?ab.getChannelData(1):null,bSr=ab.sampleRate*(cp||1),vr=safeGet('cts_king_vr_cfg',{})||{},dk=(Array.isArray(list)&&list.some(c=>c.audioUrl))?list:null,bgF=vr.enabled?Math.max(0,Math.min(1.5,(vr.bgGainPct??100)/100)):1.0;
       let dkM=null;if(dk){dkM=new Uint8Array(mono.length);for(let k=0;k<dk.length;k++){const c=dk[k];if(!c||!c.audioUrl||c.end+0.08<ws||c.start-0.05>ws+mono.length/oSr)continue;const sI=Math.max(0,Math.floor((c.start-0.05-ws)*oSr)),eI=Math.min(mono.length-1,Math.ceil((c.end+0.08-ws)*oSr));for(let j=sI;j<=eI;j++)dkM[j]=1;}}
@@ -26460,17 +26487,20 @@ if (typeof window.addLog !== 'function') {
 
           if(i>startIdx||attempt>0)revokeCur();
           try{if(typeof pausePlayback==='function')pausePlayback();}catch{}
+          try{localStorage.setItem('cts_pin_99',JSON.stringify({t:Date.now(),tag:'BATCH_PART_'+(p.partIndex+1)}));}catch{}
           vidBlobUrl=URL.createObjectURL(p.videoBlob);
           vidFileSize=p.videoBlob.size;
           window.__ctsRawVideoFile=p.videoBlob;
-          vid.src=vidBlobUrl;vid.style.display='block';
-          await new Promise(rs=>{
-            if(vid.readyState>=1&&isFinite(vid.duration)&&vid.duration>0)return rs();
-            const dn=()=>{vid.removeEventListener('loadedmetadata',dn);vid.removeEventListener('error',dn);rs();};
-            vid.addEventListener('loadedmetadata',dn,{once:true});
-            vid.addEventListener('error',dn,{once:true});
-            setTimeout(dn,4000);
-          });
+          if(!(p.duration>0)){
+            vid.src=vidBlobUrl;vid.style.display='block';
+            await new Promise(rs=>{
+              if(vid.readyState>=1&&isFinite(vid.duration)&&vid.duration>0)return rs();
+              const dn=()=>{vid.removeEventListener('loadedmetadata',dn);vid.removeEventListener('error',dn);rs();};
+              vid.addEventListener('loadedmetadata',dn,{once:true});
+              vid.addEventListener('error',dn,{once:true});
+              setTimeout(dn,4000);
+            });
+          }
           const batchCues=(p.cues||[]).map(c=>{
             const au=c.audioBlob?URL.createObjectURL(c.audioBlob):null;
             return{id:c.id,start:c.start,end:c.end,_mouthStart:c.start,_mouthEnd:c.end,src:c.src,km:c.km,voice:c.voice||'piseth',audioUrl:au,_rawAudioUrl:au,_audioBlob:c.audioBlob||null};
@@ -26512,7 +26542,7 @@ if (typeof window.addLog !== 'function') {
           revokeCur();cues=[];window.__ctsRawVideoFile=null;
           try{vid.pause();vid.removeAttribute('src');vid.load();}catch{}
           try{if(navigator.storage?.getDirectory){const r=await navigator.storage.getDirectory();for await(const [nm]of r.entries()){if(nm.startsWith('cts_exp_')||nm.startsWith('cts_main_'))await r.removeEntry(nm).catch(()=>{});}}}catch{}
-          if(partDoneSaved&&!window.__ctsLastExpErr76&&!runErr){partOk=true;break;}
+          if(partDoneSaved&&!window.__ctsLastExpErr76&&!runErr){try{localStorage.removeItem('cts_pin_99');}catch{}partOk=true;break;}
           if(bStop)break;
           if(attempt===0){
             if(pTxt)pTxt.textContent='⚠️ ភាគ '+(i+1)+' ជួបបញ្ហា'+(window.__ctsLastExpErr76?' ('+window.__ctsLastExpErr76+')':'')+' — សម្រាក 4s រួចសាកម្តងទៀត...';
@@ -26587,6 +26617,7 @@ if (typeof window.addLog !== 'function') {
     };
     refreshStartSel();setInterval(()=>{if(document.getElementById('cts75BatchBox')?.offsetParent)refreshStartSel();},3500);
   }
+  try{const _lp=JSON.parse(localStorage.getItem('cts_pin_99')||'null');if(_lp&&_lp.tag&&(Date.now()-(_lp.t||0))<43200000){setTimeout(()=>{try{toast('⚠️ មុននេះ App បិទនៅត្រង់៖ '+_lp.tag,6000);}catch{}},2200);}}catch{}
   mountBatch75();setTimeout(mountBatch75,1000);setTimeout(mountBatch75,2500);
 })();
 </script>
