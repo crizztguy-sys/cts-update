@@ -13727,20 +13727,26 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       return null;
     }
     // Pre-sample short sponsor video into lightweight 10 FPS ImageBitmap[] so we NEVER conflict with main VideoDecoder!
-    const v = document.createElement('video');
-    v.src = URL.createObjectURL(file); v.muted = true; v.playsInline = true;
-    await new Promise(r => { v.onloadedmetadata = r; setTimeout(r, 4000); });
-    const dur = Math.min(15, v.duration || 5), spFps = 10, n = Math.max(1, Math.round(dur * spFps));
-    const w = maxW, h = Math.max(2, Math.round((v.videoHeight / Math.max(1, v.videoWidth)) * maxW)) & ~1;
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const ctx = c.getContext('2d'), frames = [];
-    for (let i = 0; i < n; i++) {
-      await new Promise(r => { const fn = () => { v.removeEventListener('seeked', fn); r(); }; v.addEventListener('seeked', fn); v.currentTime = (i / spFps) % (v.duration || 1); setTimeout(fn, 300); });
-      ctx.drawImage(v, 0, 0, w, h);
-      frames.push(await createImageBitmap(c));
+    const v = document.createElement('video'), spUrl = URL.createObjectURL(file);
+    const c = document.createElement('canvas');
+    try {
+      v.src = spUrl; v.muted = true; v.playsInline = true;
+      await new Promise(r => { v.onloadedmetadata = r; setTimeout(r, 4000); });
+      const dur = Math.min(15, v.duration || 5), spFps = 10, n = Math.max(1, Math.round(dur * spFps));
+      const w = maxW, h = Math.max(2, Math.round((v.videoHeight / Math.max(1, v.videoWidth)) * maxW)) & ~1;
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d'), frames = [];
+      for (let i = 0; i < n; i++) {
+        await new Promise(r => { const fn = () => { v.removeEventListener('seeked', fn); r(); }; v.addEventListener('seeked', fn); v.currentTime = (i / spFps) % (v.duration || 1); setTimeout(fn, 300); });
+        ctx.drawImage(v, 0, 0, w, h);
+        frames.push(await createImageBitmap(c));
+      }
+      return { type: 'frames', frames, fps: spFps, dur };
+    } finally {
+      try { v.pause(); v.removeAttribute('src'); v.load(); } catch {}
+      try { URL.revokeObjectURL(spUrl); } catch {}
+      try { c.width = 1; c.height = 1; } catch {}
     }
-    URL.revokeObjectURL(v.src);
-    return { type: 'frames', frames, fps: spFps, dur };
   }
 
   function ctsWorkerProV16() {
@@ -14049,7 +14055,9 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       }
       const m = trak?.tkhd?.matrix; let rotDeg = 0;
       if (m && m.length >= 5) { const n = ((Math.round(Math.atan2(m[1] / 65536, m[0] / 65536) * 180 / Math.PI) % 360) + 360) % 360; if ([0, 90, 180, 270].includes(n)) rotDeg = n; }
-      return { vTrack, samples: trak?.samples || [], desc, rotDeg };
+      const _samples = trak?.samples || [];
+      try { mp4.onReady = null; mp4.onError = null; } catch {}
+      return { vTrack, samples: _samples, desc, rotDeg };
     }
 
     async function pickZeroBFrameVCfg(cw, ch, fps, is1080) {
@@ -14090,7 +14098,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
     }
 
     async function runWorkerExport(msg) {
-      const { rawFile, logoBmp, bgBmp, sponsorData, fontFaces, cuesLite, cfg, pro, p } = msg;
+      let { rawFile, logoBmp, bgBmp, sponsorData, fontFaces, cuesLite, cfg, pro, p } = msg;
       // Load custom Khmer font inside Worker if provided
       if (Array.isArray(fontFaces)) {
         for (const ff of fontFaces) {
@@ -14216,8 +14224,15 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         if (pi + 1 >= numParts) {
           try { canvas.width = 1; canvas.height = 1; } catch {}
           try { if (blurTmpCvs) { blurTmpCvs.width = 1; blurTmpCvs.height = 1; blurTmpCvs = null; } } catch {}
+          try { if (logoBmp?.close) logoBmp.close(); logoBmp = null; } catch {}
+          try { if (bgBmp?.close) bgBmp.close(); bgBmp = null; } catch {}
+          try {
+            if (sponsorData?.bmp?.close) sponsorData.bmp.close();
+            if (Array.isArray(sponsorData?.frames)) sponsorData.frames.forEach(f => { try { f?.close?.(); } catch {} });
+            sponsorData = null;
+          } catch {}
           subCache = { key: '', canvas: null }; tickerStrip = { key: '', canvas: null, w: 0, h: 0 };
-          await new Promise(r => setTimeout(r, 40));
+          await new Promise(r => setTimeout(r, 100));
         }
         if (!aborted && audioEncoder && !aErr) {
           self.postMessage({ type: 'progText', text: '🔊 កំពុងភ្ជាប់សំឡេង MP4...' });
@@ -14312,26 +14327,28 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       }
 
       if (!aborted && !dErr && !vErr && totalEncoded >= 2 && lastRenderedTSec < partEnd - (1 / outFps)) {
-        let padT = lastRenderedTSec + (1 / outFps);
-        while (padT < partEnd && !aborted && !vErr) {
+        let padT = lastRenderedTSec + (1 / outFps), _padN = 0;
+        while (padT < partEnd && !aborted && !vErr && videoEncoder.state !== 'closed') {
           while (videoEncoder.encodeQueueSize >= 3 && !aborted && !vErr) await fastYield();
-          if (aborted || vErr) break;
+          if (aborted || vErr || videoEncoder.state === 'closed') break;
           const ts = Math.max(prevTs + 5000, Math.round((padT - partStart) * 1e6)); prevTs = ts;
           const vf = new VideoFrame(canvas, { timestamp: ts, duration: frameDurUs });
           try { videoEncoder.encode(vf, { keyFrame: false }); } finally { vf.close(); }
           padT += (1 / outFps);
+          if (++_padN % 48 === 0) await new Promise(r => setTimeout(r, 10));
         }
       }
 
       self.postMessage({ type: 'progText', text: '⏳ កំពុងបញ្ចប់ Decoder...' });
       await feedPromise;
       while (decodedFrames.length) { try { decodedFrames.shift().close(); } catch {} }
-      try { if (samples) samples.length = 0; samples = null; info = null; } catch {}
+      try { if (samples) samples.length = 0; samples = null; info = null; rawFile = null; if (msg) msg.rawFile = null; } catch {}
       if (dErr || vErr || totalEncoded < 2) {
         try { videoEncoder?.close(); } catch {}
         try { audioEncoder?.close(); } catch {}
         return self.postMessage({ type: 'fallback', reason: dErr?.message || vErr?.message || 'Decode err' });
       }
+      await new Promise(r => setTimeout(r, 50));
       self.postMessage({ type: 'progText', text: '⏳ កំពុងបិទ Video Encoder...' });
       await closePart(currentPart);
       if (!aborted) self.postMessage({ type: 'done' });
@@ -14447,7 +14464,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
     const cuesEnd = cues.reduce((m, c) => Math.max(m, c.end), 0);
     const vidDur = (hasV && vid.duration && isFinite(vid.duration)) ? vid.duration : 0;
     const renderDur = loopBgVid ? Math.max(cuesEnd + 0.4, vidDur, 4) : (vidDur > 0 ? Math.max(vidDur, cuesEnd + 0.4) : Math.max(cuesEnd + 0.4, 4));
-    if (window.__ctsBatchOn && vid) { try { vid.pause(); vid.removeAttribute('src'); vid.load(); } catch {} }
+    if (window.__ctsBatchOn && vid) { try { vid.pause(); vid.removeAttribute('src'); vid.load(); } catch {} await new Promise(r => setTimeout(r, 250)); }
     try { indexedDB.deleteDatabase('cts_stream_tmp_db'); } catch {}
 
     const cfg = {
@@ -14475,7 +14492,8 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         if (bgmBlobUrl && bgmFileSize < 45 * 1024 * 1024) bgmComp = toCompact16k(await decodeUrlToAudioBuffer(bgmBlobUrl, sharedAudioCtx));
         if (hasV && !vid.muted && vidBlobUrl && vidFileSize < 18 * 1024 * 1024 && vidDur <= 180) vidComp = toCompact16k(await decodeUrlToAudioBuffer(vidBlobUrl, sharedAudioCtx));
         if (pro.sponsorOn && sponsorFile && sponsorType === 'video' && pro.sponsorVol > 0 && sponsorFile.size < 45 * 1024 * 1024) {
-          sponsorComp = toCompact16k(await decodeUrlToAudioBuffer(URL.createObjectURL(sponsorFile), sharedAudioCtx));
+          const _spAudUrl = URL.createObjectURL(sponsorFile);
+          try { sponsorComp = toCompact16k(await decodeUrlToAudioBuffer(_spAudUrl, sharedAudioCtx)); } finally { try { URL.revokeObjectURL(_spAudUrl); } catch {} }
         }
       } catch {}
     }
@@ -14676,7 +14694,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       try { if (keepAlive16) keepAlive16.pause(); } catch {}
       try { document.title = origTitle; } catch {}
       releaseWakeLock();
-      bgmComp = null; vidComp = null; sponsorComp = null; try { if (Array.isArray(cues)) cues.forEach(c => { c._audioBuf = null; c._bufUrl = null; }); } catch {} try { if (sharedAudioCtx && sharedAudioCtx.state !== 'closed') await sharedAudioCtx.close(); } catch {} sharedAudioCtx = null; await new Promise(r => setTimeout(r, 150));
+      bgmComp = null; vidComp = null; sponsorComp = null; try { if (Array.isArray(cuesLite)) cuesLite.length = 0; } catch {} try { if (Array.isArray(cues)) cues.forEach(c => { c._audioBuf = null; c._bufUrl = null; }); } catch {} try { if (sharedAudioCtx && sharedAudioCtx.state !== 'closed') await sharedAudioCtx.close(); } catch {} sharedAudioCtx = null; await new Promise(r => setTimeout(r, 250));
       sb.disabled = false; sb.textContent = '🚀 ចាប់ផ្ដើម Export Video'; cb.style.display = 'none';
       ensureCtsSoundReady();
     }
@@ -26274,7 +26292,7 @@ if (typeof window.addLog !== 'function') {
         const b64=u8B64(new Uint8Array(await slice.arrayBuffer()));
         if(!window.CtsBridge.appendSaveChunk(handleId,b64))throw new Error('សរសេរ File មិនបានសម្រេច');
         if(onPct)onPct(Math.min(99,Math.round(((off+slice.size)/Math.max(1,blob.size))*100)));
-        await new Promise(r=>setTimeout(r,(++_ci%8===0)?3:0));
+        await new Promise(r=>setTimeout(r,(++_ci%4===0)?4:1));
       }
       const savedPath=window.CtsBridge.finishSaveFile(handleId);
       if(onPct)onPct(100);
@@ -26354,15 +26372,17 @@ if (typeof window.addLog !== 'function') {
           return{id:c.id,start:c.start,end:c.end,_mouthStart:c.start,_mouthEnd:c.end,src:c.src,km:c.km,voice:c.voice||'piseth',audioUrl:au,_rawAudioUrl:au};
         });
 
+        const curPartIdx=p.partIndex;
+        p=null;
         window.__ctsBatchOn=true;
         window.__ctsOnBatchProg=(m)=>{
           if(pTxt)pTxt.textContent='⚡ ភាគ '+(i+1)+'/'+parts.length+': '+fmtTime(m.el)+' / '+fmtTime(m.renderDur)+' ('+m.rate.toFixed(1)+'x)';
           if(pPct)pPct.textContent=m.pct+'%';if(pFill)pFill.style.width=m.pct+'%';
         };
         window.__ctsOnBatchPartDone=async(blob,fname,dur,pIdx,numParts)=>{
-          const id='b_'+p.partIndex+'_'+pIdx+'_'+Date.now();
-          const lbl='ភាគ #'+(p.partIndex+1)+(numParts>1?('.'+(pIdx+1)):'')+' ('+fmtTime(dur)+')';
-          const outName='cts-part-'+(p.partIndex+1)+(numParts>1?('-'+String(pIdx+1)):'')+'.mp4';
+          const id='b_'+curPartIdx+'_'+pIdx+'_'+Date.now();
+          const lbl='ភាគ #'+(curPartIdx+1)+(numParts>1?('.'+(pIdx+1)):'')+' ('+fmtTime(dur)+')';
+          const outName='cts-part-'+(curPartIdx+1)+(numParts>1?('-'+String(pIdx+1)):'')+'.mp4';
           if(window.CtsBridge&&typeof window.CtsBridge.startSaveFile==='function'){
             const savedPath=await saveBlobNative76(blob,outName,(pct)=>{
               if(pTxt)pTxt.textContent='💾 កំពុងរក្សាទុក '+lbl+' ចូល Download/CTS-KING-PRO/ ('+pct+'%)';
@@ -26382,7 +26402,7 @@ if (typeof window.addLog !== 'function') {
         revokeCur();cues=[];p=null;window.__ctsRawVideoFile=null;
         try{vid.pause();vid.removeAttribute('src');vid.load();}catch{}
         try{if(navigator.storage?.getDirectory){const r=await navigator.storage.getDirectory();for await(const [nm]of r.entries()){if(nm.startsWith('cts_exp_'))await r.removeEntry(nm).catch(()=>{});}}}catch{}
-        await new Promise(r=>setTimeout(r,i+1<parts.length&&!bStop?3000:400));
+        await new Promise(r=>setTimeout(r,i+1<parts.length&&!bStop?4000:500));
       }
       if(!bStop){
         if(pTxt)pTxt.textContent='🎉 Export គ្រប់ភាគ ('+parts.length+'/'+parts.length+') រួចរាល់ ១០០%!';
