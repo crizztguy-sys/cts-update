@@ -14426,14 +14426,16 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
     if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' || !('VideoEncoder' in window)) {
       return _prevStart15();
     }
+    const _bp15 = (window.__ctsBatchOn && window.__ctsBatchPayload && window.__ctsBatchPayload.partIndex !== undefined) ? window.__ctsBatchPayload : null;
+    const activeCues15 = (_bp15 && Array.isArray(_bp15.cues)) ? _bp15.cues : cues;
     const kmTxt = document.getElementById('recapKm')?.value?.trim();
-    if (kmTxt && isDemoCues) splitStoryToCues(kmTxt, true);
+    if (!_bp15 && kmTxt && isDemoCues) splitStoryToCues(kmTxt, true);
     const vid = document.getElementById('videoPlayer'), bgImg = document.getElementById('bgImagePreview');
-    if (!cues.length && !vid.src) return toast('⚠️ សូមបកប្រែរឿង ឬដាក់ Video ជាមុន!');
+    if (!activeCues15.length && !vid.src && !_bp15?.videoBlob) return toast('⚠️ សូមបកប្រែរឿង ឬដាក់ Video ជាមុន!');
 
     const origTitle = document.title;
     try { if (exportedBlobsMap) for (const _k in exportedBlobsMap) if (exportedBlobsMap[_k]?.url) URL.revokeObjectURL(exportedBlobsMap[_k].url); } catch {}
-    try { if (Array.isArray(cues)) cues.forEach(c => { c._audioBuf = null; c._bufUrl = null; }); } catch {}
+    try { if (Array.isArray(activeCues15)) activeCues15.forEach(c => { c._audioBuf = null; c._bufUrl = null; }); } catch {}
     exportAbort = false; exportedBlobsMap = {};
     const _pvOld = document.getElementById('expPreviewVideo'); if (_pvOld) { try { _pvOld.pause(); } catch {} _pvOld.removeAttribute('src'); _pvOld.style.display = 'none'; }
     const sb = document.getElementById('startRenderBtn'), cb = document.getElementById('cancelRenderBtn');
@@ -14460,9 +14462,9 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
     else if (r === '11') { cw = is1080 ? 1080 : 720; ch = cw; }
     else { cw = is1080 ? 1080 : 720; ch = is1080 ? 1920 : 1280; }
 
-    const hasV = Boolean(vid.src), hasB = bgImg.style.display === 'block' && bgImg.src;
-    const cuesEnd = cues.reduce((m, c) => Math.max(m, c.end), 0);
-    const vidDur = (hasV && vid.duration && isFinite(vid.duration)) ? vid.duration : 0;
+    const hasV = Boolean(vid.src || _bp15?.videoBlob), hasB = bgImg.style.display === 'block' && bgImg.src;
+    const cuesEnd = activeCues15.reduce((m, c) => Math.max(m, c.end), 0);
+    const vidDur = (hasV && vid.duration && isFinite(vid.duration)) ? vid.duration : (_bp15?.partDuration || 0);
     const renderDur = loopBgVid ? Math.max(cuesEnd + 0.4, vidDur, 4) : (vidDur > 0 ? Math.max(vidDur, cuesEnd + 0.4) : Math.max(cuesEnd + 0.4, 4));
     if (window.__ctsBatchOn && vid) { try { vid.pause(); vid.removeAttribute('src'); vid.load(); } catch {} await new Promise(r => setTimeout(r, 250)); }
     try { indexedDB.deleteDatabase('cts_stream_tmp_db'); } catch {}
@@ -14484,16 +14486,20 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
     };
 
     const aacCfg = cfg.incAudio ? await pickAudioCfgMain() : null;
+    const _decCtx15 = (_bp15 && typeof OfflineAudioContext !== 'undefined') ? new OfflineAudioContext(1, 1, 48000) : null;
+    const activeVidUrl = _bp15?.vidBlobUrl || vidBlobUrl;
+    const activeVidSize = _bp15?.vidFileSize || vidFileSize;
     let bgmComp = null, vidComp = null, sponsorComp = null;
     if (aacCfg) {
       if (pt) pt.textContent = '🔊 កំពុងរៀបចំសំឡេង & Auto-Ducking...';
-      if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (!_decCtx15 && (!sharedAudioCtx || sharedAudioCtx.state === 'closed')) sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const _prepCtx15 = _decCtx15 || sharedAudioCtx;
       try {
-        if (bgmBlobUrl && bgmFileSize < 45 * 1024 * 1024) bgmComp = toCompact16k(await decodeUrlToAudioBuffer(bgmBlobUrl, sharedAudioCtx));
-        if (hasV && !vid.muted && vidBlobUrl && vidFileSize < 18 * 1024 * 1024 && vidDur <= 180) vidComp = toCompact16k(await decodeUrlToAudioBuffer(vidBlobUrl, sharedAudioCtx));
+        if (bgmBlobUrl && bgmFileSize < 45 * 1024 * 1024) bgmComp = toCompact16k(await decodeUrlToAudioBuffer(bgmBlobUrl, _prepCtx15));
+        if (hasV && !vid.muted && activeVidUrl && activeVidSize < 18 * 1024 * 1024 && vidDur <= 180) vidComp = toCompact16k(await decodeUrlToAudioBuffer(activeVidUrl, _prepCtx15));
         if (pro.sponsorOn && sponsorFile && sponsorType === 'video' && pro.sponsorVol > 0 && sponsorFile.size < 45 * 1024 * 1024) {
           const _spAudUrl = URL.createObjectURL(sponsorFile);
-          try { sponsorComp = toCompact16k(await decodeUrlToAudioBuffer(_spAudUrl, sharedAudioCtx)); } finally { try { URL.revokeObjectURL(_spAudUrl); } catch {} }
+          try { sponsorComp = toCompact16k(await decodeUrlToAudioBuffer(_spAudUrl, _prepCtx15)); } finally { try { URL.revokeObjectURL(_spAudUrl); } catch {} }
         }
       } catch {}
     }
@@ -14501,11 +14507,11 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
     const vidVol = vid.muted ? 0 : parseFloat(document.getElementById('vidVolRange')?.value || '1');
     const bgmVol = parseFloat(document.getElementById('bgmVol')?.value || '0.35');
     const spd = parseFloat(document.getElementById('ttsSpeed')?.value || '1') || 1;
-    const rawFile = hasV ? (window.__ctsRawVideoFile || (vidBlobUrl ? await fetch(vidBlobUrl).then(r => r.blob()).catch(() => null) : null)) : null;
+    const rawFile = hasV ? (_bp15?.videoBlob || window.__ctsRawVideoFile || (activeVidUrl ? await fetch(activeVidUrl).then(r => r.blob()).catch(() => null) : null)) : null;
     const logoBmp = await ensureLogoBitmap();
     const bgBmp = (!hasV && hasB && bgImg.complete) ? await createImageBitmap(bgImg).catch(() => null) : null;
     const sponsorData = (pro.sponsorOn && sponsorFile) ? await extractSponsorFrames(sponsorFile).catch(() => null) : null;
-    const cuesLite = cues.map(c => ({ start: c.start, end: c.end, text: (c.km || c.src || '').trim() }));
+    const cuesLite = activeCues15.map(c => ({ start: c.start, end: c.end, text: (c.km || c.src || '').trim() }));
 
     // Collect loaded Khmer Font URLs so Worker renders exact chosen Khmer font!
     const fontFaces = [];
@@ -14527,7 +14533,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       const crPitch = (document.getElementById('expIncCopyright')?.checked === false) ? 1.0 : (pro.crAudioPitch || 1.0);
 
       // Original Video Audio (with Anti-Copyright pitch shift if enabled!)
-      if (vidComp && vidVol > 0) { const d=vidComp.data,l=d.length,bSr=vidComp.sr*crPitch; for(let i=0;i<totF;i++){const x=(((ws+i/sr)*bSr)%l),i0=x|0,i1=(i0+1)%l;mono[i]+=(d[i0]+(d[i1]-d[i0])*(x-i0))*vidVol;} } else if(!vidComp&&hasV&&!vid.muted&&vidVol>0&&window.__ctsMixLargeVidAud57){await window.__ctsMixLargeVidAud57(ws,we,sr,mono,vidVol,crPitch,cues);}
+      if (vidComp && vidVol > 0) { const d=vidComp.data,l=d.length,bSr=vidComp.sr*crPitch; for(let i=0;i<totF;i++){const x=(((ws+i/sr)*bSr)%l),i0=x|0,i1=(i0+1)%l;mono[i]+=(d[i0]+(d[i1]-d[i0])*(x-i0))*vidVol;} } else if(!vidComp&&hasV&&!vid.muted&&vidVol>0&&window.__ctsMixLargeVidAud57){await window.__ctsMixLargeVidAud57(ws,we,sr,mono,vidVol,crPitch,activeCues15);}
 
       // Sponsor Video Audio (when active in [sponsorStart, sponsorEnd])
       if (sponsorComp && pro.sponsorOn && pro.sponsorVol > 0) {
@@ -14542,13 +14548,25 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
 
       // Cues Dubbing Audio + Auto-Ducking Speech Envelope
       const speechMask = new Uint8Array(totF);
-      for (const c of cues) {
+      for (const c of activeCues15) {
         if (c.end < ws - 0.1 || c.start > we + 0.1) continue;
         const sI = Math.max(0, Math.floor((c.start - 0.08 - ws) * sr)), eI = Math.min(totF - 1, Math.ceil((c.end + 0.12 - ws) * sr));
         for (let i = sI; i <= eI; i++) speechMask[i] = 1;
-        if (!c.audioUrl) continue;
+        if (!c.audioUrl && !c._audioBlob) continue;
         try {
-          let b = expCueCache.get(c.audioUrl); if (!b) { b = await decodeUrlToAudioBuffer(c.audioUrl, sharedAudioCtx); if (b) { if (expCueCache.size >= 6) expCueCache.delete(expCueCache.keys().next().value); expCueCache.set(c.audioUrl, b); } }
+          const _ck = c.audioUrl || ('b_' + c.id);
+          let b = expCueCache.get(_ck);
+          if (!b) {
+            const _dCtx = _decCtx15 || sharedAudioCtx;
+            if (c.audioUrl) b = await decodeUrlToAudioBuffer(c.audioUrl, _dCtx).catch(() => null);
+            if (!b && c._audioBlob && _dCtx) {
+              try { b = await _dCtx.decodeAudioData(await c._audioBlob.slice(0).arrayBuffer()); } catch {}
+            }
+            if (!b && c._audioBlob && typeof OfflineAudioContext !== 'undefined') {
+              try { b = await (new OfflineAudioContext(1, 1, 48000)).decodeAudioData(await c._audioBlob.slice(0).arrayBuffer()); } catch {}
+            }
+            if (b) { if (expCueCache.size >= 6) expCueCache.delete(expCueCache.keys().next().value); expCueCache.set(_ck, b); }
+          }
           if (!b) continue;
           const c0 = b.getChannelData(0), bSr = b.sampleRate;
           const cDur = c0.length / (spd * bSr);
@@ -14557,7 +14575,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
             const lt = (ws + i / sr) - c.start;
             if (lt >= 0) { const fx = lt * spd * bSr, i0 = fx | 0; if (i0 >= 0 && i0 < c0.length) { const i1 = Math.min(c0.length - 1, i0 + 1); mono[i] += c0[i0] + (c0[i1] - c0[i0]) * (fx - i0); } }
           }
-        } catch {}
+        } catch (ce) { console.warn('[CTS mixWin cue]', ce); }
       }
 
       // BGM Audio with Smooth Smart Auto-Ducking!
@@ -14694,7 +14712,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       try { if (keepAlive16) keepAlive16.pause(); } catch {}
       try { document.title = origTitle; } catch {}
       releaseWakeLock();
-      bgmComp = null; vidComp = null; sponsorComp = null; try { if (Array.isArray(cuesLite)) cuesLite.length = 0; } catch {} try { if (Array.isArray(cues)) cues.forEach(c => { c._audioBuf = null; c._bufUrl = null; }); } catch {} try { if (sharedAudioCtx && sharedAudioCtx.state !== 'closed') await sharedAudioCtx.close(); } catch {} sharedAudioCtx = null; await new Promise(r => setTimeout(r, 250));
+      bgmComp = null; vidComp = null; sponsorComp = null; try { if (Array.isArray(cuesLite)) cuesLite.length = 0; } catch {} try { if (Array.isArray(activeCues15)) activeCues15.forEach(c => { c._audioBuf = null; c._bufUrl = null; }); } catch {} try { if (sharedAudioCtx && sharedAudioCtx.state !== 'closed') await sharedAudioCtx.close(); } catch {} sharedAudioCtx = null; await new Promise(r => setTimeout(r, 250));
       sb.disabled = false; sb.textContent = '🚀 ចាប់ផ្ដើម Export Video'; cb.style.display = 'none';
       ensureCtsSoundReady();
     }
@@ -25927,8 +25945,10 @@ if (typeof window.addLog !== 'function') {
   let lPr=null,lUrl=null;
   window.__ctsMixLargeVidAud57=async function(ws,we,oSr,mono,vv,cp,list){
     try{
-      const rf=window.__ctsRawVideoFile||(vidBlobUrl?await fetch(vidBlobUrl).then(r=>r.blob()).catch(()=>null):null);if(!rf)return;
-      if(lUrl!==vidBlobUrl||!lPr){lPr=await probe57(rf).catch(()=>null);lUrl=vidBlobUrl;}if(!lPr)return;
+      const _bp57=(window.__ctsBatchOn&&window.__ctsBatchPayload)?window.__ctsBatchPayload:null;
+      const _vUrl57=_bp57?.vidBlobUrl||vidBlobUrl;
+      const rf=_bp57?.videoBlob||window.__ctsRawVideoFile||(_vUrl57?await fetch(_vUrl57).then(r=>r.blob()).catch(()=>null):null);if(!rf)return;
+      if(lUrl!==_vUrl57||!lPr){lPr=await probe57(rf).catch(()=>null);lUrl=_vUrl57;}if(!lPr)return;
       if(!sharedAudioCtx||sharedAudioCtx.state==='closed')sharedAudioCtx=new(window.AudioContext||window.webkitAudioContext)();
       const dur=lPr._vDur||(lPr._vDur=(lPr.vSamples||[]).reduce((m,s)=>Math.max(m,(s.cts+s.duration)/s.timescale),0)||600);lPr.vSamples=null;
       const ab=await extAud57(rf,lPr,ws%dur,Math.min(dur,(ws%dur)+(we-ws)),sharedAudioCtx);if(!ab)return;
@@ -25939,7 +25959,7 @@ if (typeof window.addLog !== 'function') {
   };
 
   let inExp57=false;const _pExp=window.startVideoExport;
-  window.startVideoExport=async function(){inExp57=true;try{return await _pExp();}finally{inExp57=false;lPr=null;}};
+  window.startVideoExport=async function(){inExp57=true;try{return await _pExp();}finally{inExp57=false;lPr=null;lUrl=null;}};
   function parseWavDirect57(raw){
     try{
       if(!raw||raw.byteLength<44)return null;
@@ -26367,10 +26387,13 @@ if (typeof window.addLog !== 'function') {
           vid.addEventListener('error',dn,{once:true});
           setTimeout(dn,4000);
         });
-        cues=(p.cues||[]).map(c=>{
+        const batchCues=(p.cues||[]).map(c=>{
           const au=c.audioBlob?URL.createObjectURL(c.audioBlob):null;
-          return{id:c.id,start:c.start,end:c.end,_mouthStart:c.start,_mouthEnd:c.end,src:c.src,km:c.km,voice:c.voice||'piseth',audioUrl:au,_rawAudioUrl:au};
+          return{id:c.id,start:c.start,end:c.end,_mouthStart:c.start,_mouthEnd:c.end,src:c.src,km:c.km,voice:c.voice||'piseth',audioUrl:au,_rawAudioUrl:au,_audioBlob:c.audioBlob||null};
         });
+        cues=batchCues;
+        if(typeof isDemoCues!=='undefined')isDemoCues=false;
+        window.__ctsBatchPayload={partIndex:p.partIndex,partDuration:p.duration||0,videoBlob:p.videoBlob,vidBlobUrl,vidFileSize:p.videoBlob.size,cues:batchCues};
 
         const curPartIdx=p.partIndex;
         p=null;
@@ -26399,6 +26422,7 @@ if (typeof window.addLog !== 'function') {
         };
 
         await window.startVideoExport();
+        window.__ctsBatchPayload=null;
         revokeCur();cues=[];p=null;window.__ctsRawVideoFile=null;
         try{vid.pause();vid.removeAttribute('src');vid.load();}catch{}
         try{if(navigator.storage?.getDirectory){const r=await navigator.storage.getDirectory();for await(const [nm]of r.entries()){if(nm.startsWith('cts_exp_'))await r.removeEntry(nm).catch(()=>{});}}}catch{}
@@ -26415,7 +26439,7 @@ if (typeof window.addLog !== 'function') {
       if(pTxt)pTxt.textContent='❌ Export បញ្ហា៖ '+(e?.message||e);
       toast('❌ Export បញ្ហា៖ '+(e?.message||e));
     }finally{
-      window.__ctsBatchOn=false;window.__ctsOnBatchProg=null;window.__ctsOnBatchPartDone=null;
+      window.__ctsBatchOn=false;window.__ctsBatchPayload=null;window.__ctsOnBatchProg=null;window.__ctsOnBatchPartDone=null;
       bRun=false;if(btnAll)btnAll.disabled=false;if(btnSt)btnSt.style.display='none';
       revokeCur();
       cues=prevState.cues;vidBlobUrl=prevState.url;vidFileSize=prevState.sz;window.__ctsRawVideoFile=prevState.rf;
