@@ -14075,27 +14075,58 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         return null;
       }
 
-    async function encodeAudioPart(audioEncoder, aacCfg, partStart, partEnd) {
+    async function encodeAudioPart(audioEncoder, aacCfg, partStart, partEnd, mkAudioEnc) {
       const sr = aacCfg.sampleRate, ch = aacCfg.numberOfChannels, winSec = 20, chunkF = 4096;
-      let _wIx = 0;
+      let _wIx = 0, _cIx = 0, aHeals = 0, curEnc = audioEncoder;
+      const ensureEnc = () => {
+        if (curEnc && curEnc.state === 'configured') return curEnc;
+        if (typeof mkAudioEnc === 'function' && aHeals < 8) {
+          aHeals++;
+          try { if (curEnc && curEnc.state !== 'closed') curEnc.close(); } catch {}
+          curEnc = mkAudioEnc();
+          if (curEnc && curEnc.state === 'configured') return curEnc;
+        }
+        return null;
+      };
       for (let ws = partStart; ws < partEnd; ws += winSec) {
-        if (aborted || audioEncoder.state === 'closed') break;
+        if (aborted) break;
+        if (!ensureEnc()) break;
         const apct = Math.round(((ws - partStart) / Math.max(1, partEnd - partStart)) * 100);
         self.postMessage({ type: 'progText', text: '🔊 ភ្ជាប់សំឡេង ' + apct + '%...' });
         const we = Math.min(partEnd, ws + winSec), mono = new Float32Array(await reqAudioFromMain(ws, we)), totF = mono.length;
-        if (++_wIx % 8 === 0) await new Promise(r => setTimeout(r, 15));
+        if (++_wIx % 4 === 0) await new Promise(r => setTimeout(r, 12));
         for (let off = 0; off < totF; off += chunkF) {
-          if (aborted || audioEncoder.state === 'closed') break;
+          if (aborted) break;
+          let enc = ensureEnc();
+          if (!enc) break;
           const frames = Math.min(chunkF, totF - off), t0 = ws + off / sr;
           let data;
-          if (ch === 2) { data = new Float32Array(frames * 2); for (let i = 0; i < frames; i++) { const v = mono[off + i]; data[i * 2] = v; data[i * 2 + 1] = v; } }
-          else data = mono.slice(off, off + frames);
-          while (audioEncoder.encodeQueueSize > 8 && !aborted) await fastYield();
-          if (aborted || audioEncoder.state === 'closed') break;
-          const ad = new AudioData({ format: 'f32', sampleRate: sr, numberOfFrames: frames, numberOfChannels: ch, timestamp: Math.round((t0 - partStart) * 1e6), data });
-          audioEncoder.encode(ad); ad.close();
+          if (ch === 2) { data = new Float32Array(frames * 2); for (let i = 0; i < frames; i++) { const v = Number.isFinite(mono[off + i]) ? mono[off + i] : 0; data[i * 2] = v; data[i * 2 + 1] = v; } }
+          else { data = mono.slice(off, off + frames); for (let i = 0; i < data.length; i++) if (!Number.isFinite(data[i])) data[i] = 0; }
+          let _aq = 0;
+          while (enc.state === 'configured' && enc.encodeQueueSize >= 4 && !aborted) {
+            if (++_aq % 16 === 0) await new Promise(r => setTimeout(r, 6));
+            else await fastYield();
+          }
+          if (aborted) break;
+          enc = ensureEnc();
+          if (!enc) break;
+          const tsUs = Math.round((t0 - partStart) * 1e6);
+          const ad = new AudioData({ format: 'f32', sampleRate: sr, numberOfFrames: frames, numberOfChannels: ch, timestamp: tsUs, data });
+          try {
+            enc.encode(ad);
+          } catch {
+            if (typeof mkAudioEnc === 'function' && aHeals < 8) {
+              aHeals++;
+              try { if (curEnc && curEnc.state !== 'closed') curEnc.close(); } catch {}
+              curEnc = mkAudioEnc();
+              if (curEnc && curEnc.state === 'configured') { try { curEnc.encode(ad); } catch {} }
+            }
+          } finally { ad.close(); }
+          if (++_cIx % 32 === 0) await new Promise(r => setTimeout(r, 4));
         }
       }
+      return curEnc;
     }
 
     async function runWorkerExport(msg) {
@@ -14127,7 +14158,13 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
           const videoEncoder = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: e => { vErr = e; } });
           videoEncoder.configure(vConfig);
           let audioEncoder = null;
-          if (aacCfg) { audioEncoder = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: e => { aErr = e; } }); audioEncoder.configure(aacCfg); }
+          const mkNoVAudioEnc = aacCfg ? () => {
+            aErr = null;
+            const ae = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: e => { aErr = e; } });
+            ae.configure(aacCfg);
+            return ae;
+          } : null;
+          if (mkNoVAudioEnc) audioEncoder = mkNoVAudioEnc();
 
           for (let f = 0; f < totFrames; f++) {
             if (aborted || vErr) break;
@@ -14146,9 +14183,9 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
           if (vErr) throw vErr;
           if (!aborted && audioEncoder && !aErr) {
             self.postMessage({ type: 'progText', text: '🔊 កំពុងភ្ជាប់សំឡេង MP4...' });
-            await encodeAudioPart(audioEncoder, aacCfg, partStart, partEnd);
-            if (!aErr && audioEncoder.state !== 'closed') { try { await Promise.race([audioEncoder.flush(), new Promise(r => setTimeout(r, 8000))]); } catch {} }
-            try { if (audioEncoder.state !== 'closed') audioEncoder.close(); } catch {}
+            audioEncoder = await encodeAudioPart(audioEncoder, aacCfg, partStart, partEnd, mkNoVAudioEnc);
+            if (audioEncoder && audioEncoder.state !== 'closed') { try { await Promise.race([audioEncoder.flush(), new Promise(r => setTimeout(r, 10000))]); } catch {} }
+            try { if (audioEncoder && audioEncoder.state !== 'closed') audioEncoder.close(); } catch {}
           }
           try { if (videoEncoder.state !== 'closed') { await Promise.race([videoEncoder.flush(), new Promise(r => setTimeout(r, 10000))]); videoEncoder.close(); } } catch {}
           muxer.finalize();
@@ -14222,7 +14259,6 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         videoEncoder = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: e => { vErr = e; } });
         videoEncoder.configure(vConfig);
         audioEncoder = null;
-        if (aacCfg) { audioEncoder = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: e => { aErr = e; } }); audioEncoder.configure(aacCfg); }
       };
 
       const closePart = async pi => {
@@ -14243,14 +14279,23 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
           subCache = { key: '', canvas: null }; tickerStrip = { key: '', canvas: null, w: 0, h: 0 };
           await new Promise(r => setTimeout(r, 100));
         }
-        if (!aborted && audioEncoder && !aErr) {
+        if (!aborted && aacCfg) {
           pin99('AUD_START_' + pi);
           self.postMessage({ type: 'progText', text: '🔊 កំពុងភ្ជាប់សំឡេង MP4...' });
-          await encodeAudioPart(audioEncoder, aacCfg, partStart, partEnd);
-          if (!aErr && audioEncoder.state !== 'closed') { try { await Promise.race([audioEncoder.flush(), new Promise(r => setTimeout(r, 8000))]); } catch {} }
-          try { if (audioEncoder.state !== 'closed') audioEncoder.close(); } catch {}
+          const mkPartAudioEnc = () => {
+            aErr = null;
+            const ae = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: e => { aErr = e; } });
+            ae.configure(aacCfg);
+            return ae;
+          };
+          audioEncoder = mkPartAudioEnc();
+          audioEncoder = await encodeAudioPart(audioEncoder, aacCfg, partStart, partEnd, mkPartAudioEnc);
+          if (audioEncoder && audioEncoder.state !== 'closed') { try { await Promise.race([audioEncoder.flush(), new Promise(r => setTimeout(r, 10000))]); } catch {} }
+          try { if (audioEncoder && audioEncoder.state !== 'closed') audioEncoder.close(); } catch {}
+          audioEncoder = null;
         } else {
           try { if (audioEncoder && audioEncoder.state !== 'closed') audioEncoder.close(); } catch {}
+          audioEncoder = null;
         }
         pin99('MUX_FINALIZE_' + pi);
         self.postMessage({ type: 'progText', text: '📦 កំពុងបិទ File MP4 (finalize)...' });
@@ -14581,7 +14626,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
     };
 
     const aacCfg = cfg.incAudio ? await pickAudioCfgMain() : null;
-    const _decCtx15 = (_bp15 && typeof OfflineAudioContext !== 'undefined') ? new OfflineAudioContext(1, 1, 48000) : null;
+    let _decCtx15 = (_bp15 && typeof OfflineAudioContext !== 'undefined') ? new OfflineAudioContext(1, 1, 48000) : null;
     const activeVidUrl = _bp15?.vidBlobUrl || vidBlobUrl;
     const activeVidSize = _bp15?.vidFileSize || vidFileSize;
     let bgmComp = null, vidComp = null, sponsorComp = null;
@@ -14664,6 +14709,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
           }
           if (!b) continue;
           const c0 = b.getChannelData(0), bSr = b.sampleRate;
+          if (!c0 || !c0.length || !bSr) continue;
           const cDur = c0.length / (spd * bSr);
           const iS = Math.max(0, Math.floor((c.start - ws) * sr)), iE = Math.min(totF, Math.ceil((c.start + cDur - ws) * sr));
           for (let i = iS; i < iE; i++) {
@@ -14684,7 +14730,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         }
       }
 
-      for (let i = 0; i < totF; i++) { let y = mono[i]; if (Math.abs(y) > 0.85) y = Math.sign(y) * (0.85 + 0.13 * Math.tanh((Math.abs(y) - 0.85) / 0.25)); mono[i] = Math.max(-0.98, Math.min(0.98, y)); }
+      for (let i = 0; i < totF; i++) { let y = mono[i]; if (!Number.isFinite(y)) y = 0; if (Math.abs(y) > 0.85) y = Math.sign(y) * (0.85 + 0.13 * Math.tanh((Math.abs(y) - 0.85) / 0.25)); mono[i] = Math.max(-0.98, Math.min(0.98, y)); }
       return mono.buffer;
     };
 
@@ -14811,7 +14857,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       try { if (keepAlive16) keepAlive16.pause(); } catch {}
       try { document.title = origTitle; } catch {}
       releaseWakeLock();
-      bgmComp = null; vidComp = null; sponsorComp = null; try { if (Array.isArray(cuesLite)) cuesLite.length = 0; } catch {} try { if (Array.isArray(activeCues15)) activeCues15.forEach(c => { c._audioBuf = null; c._bufUrl = null; }); } catch {} try { if (sharedAudioCtx && sharedAudioCtx.state !== 'closed') await sharedAudioCtx.close(); } catch {} sharedAudioCtx = null; await new Promise(r => setTimeout(r, 250));
+      bgmComp = null; vidComp = null; sponsorComp = null; try { if (Array.isArray(cuesLite)) cuesLite.length = 0; } catch {} try { if (Array.isArray(activeCues15)) activeCues15.forEach(c => { c._audioBuf = null; c._bufUrl = null; }); } catch {} try { if (sharedAudioCtx && sharedAudioCtx.state !== 'closed') await sharedAudioCtx.close(); } catch {} sharedAudioCtx = null; _decCtx15 = null; await new Promise(r => setTimeout(r, 250));
       sb.disabled = false; sb.textContent = '🚀 ចាប់ផ្ដើម Export Video'; cb.style.display = 'none';
       ensureCtsSoundReady();
     }
@@ -26041,7 +26087,7 @@ if (typeof window.addLog !== 'function') {
     try{return await Promise.race([ctx.decodeAudioData(outBuf),new Promise(r=>setTimeout(()=>r(null),15000))]);}catch{return null;}
   }
 
-  let lPr=null,lUrl=null;
+  let lPr=null,lUrl=null,_audWin57=null;
   window.__ctsMixLargeVidAud57=async function(ws,we,oSr,mono,vv,cp,list){
     try{
       const _bp57=(window.__ctsBatchOn&&window.__ctsBatchPayload)?window.__ctsBatchPayload:null;
@@ -26058,16 +26104,23 @@ if (typeof window.addLog !== 'function') {
         lUrl=_vUrl57;
       }if(!lPr)return;
       if(!sharedAudioCtx||sharedAudioCtx.state==='closed')sharedAudioCtx=new(window.AudioContext||window.webkitAudioContext)();
-      const dur=lPr._vDur||600;
-      const ab=await extAud57(rf,lPr,ws%dur,Math.min(dur,(ws%dur)+(we-ws)),sharedAudioCtx);if(!ab)return;
+      const dur=lPr._vDur||600,sRel=ws%dur,eRel=Math.min(dur,sRel+(we-ws));
+      if(!_audWin57||_audWin57.url!==_vUrl57||sRel<_audWin57.s||eRel>_audWin57.e+0.05){
+        const wEnd=Math.min(dur,sRel+60);
+        const abNew=await extAud57(rf,lPr,sRel,wEnd,sharedAudioCtx);
+        _audWin57=abNew?{url:_vUrl57,s:sRel,e:wEnd,ab:abNew}:null;
+      }
+      const ab=_audWin57?.ab;if(!ab||!ab.length)return;
+      const offBase=Math.max(0,sRel-_audWin57.s)*ab.sampleRate;
       const c0=ab.getChannelData(0),c1=ab.numberOfChannels>1?ab.getChannelData(1):null,bSr=ab.sampleRate*(cp||1),vr=safeGet('cts_king_vr_cfg',{})||{},dk=(Array.isArray(list)&&list.some(c=>c.audioUrl))?list:null,bgF=vr.enabled?Math.max(0,Math.min(1.5,(vr.bgGainPct??100)/100)):1.0;
+      if(!c0||!c0.length)return;
       let dkM=null;if(dk){dkM=new Uint8Array(mono.length);for(let k=0;k<dk.length;k++){const c=dk[k];if(!c||!c.audioUrl||c.end+0.08<ws||c.start-0.05>ws+mono.length/oSr)continue;const sI=Math.max(0,Math.floor((c.start-0.05-ws)*oSr)),eI=Math.min(mono.length-1,Math.ceil((c.end+0.08-ws)*oSr));for(let j=sI;j<=eI;j++)dkM[j]=1;}}
-      for(let i=0;i<mono.length;i++){const fx=(i/oSr)*bSr;if(fx>=0){const i0=Math.min(c0.length-1,fx|0),i1=Math.min(c0.length-1,i0+1),fr=fx-(fx|0),s0=c1?(c0[i0]+c1[i0])*0.5:c0[i0],s1=c1?(c0[i1]+c1[i1])*0.5:c0[i1];let v=s0+(s1-s0)*fr;v*=(dkM&&dkM[i])?0.025:bgF;mono[i]+=v*vv;}}
+      for(let i=0;i<mono.length;i++){const fx=offBase+(i/oSr)*bSr;if(fx>=0&&fx<c0.length){const i0=Math.min(c0.length-1,fx|0),i1=Math.min(c0.length-1,i0+1),fr=fx-(fx|0),s0=c1?(c0[i0]+c1[i0])*0.5:c0[i0],s1=c1?(c0[i1]+c1[i1])*0.5:c0[i1];let v=s0+(s1-s0)*fr;if(Number.isFinite(v)){v*=(dkM&&dkM[i])?0.025:bgF;mono[i]+=v*vv;}}}
     }catch{}
   };
 
   let inExp57=false;const _pExp=window.startVideoExport;
-  window.startVideoExport=async function(){inExp57=true;try{return await _pExp();}finally{inExp57=false;lPr=null;lUrl=null;}};
+  window.startVideoExport=async function(){inExp57=true;try{return await _pExp();}finally{inExp57=false;lPr=null;lUrl=null;_audWin57=null;}};
   function parseWavDirect57(raw){
     try{
       if(!raw||raw.byteLength<44)return null;
@@ -26553,8 +26606,8 @@ if (typeof window.addLog !== 'function') {
         }
         p=null;
         if(partOk&&i+1<parts.length&&!bStop){
-          if(pTxt)pTxt.textContent='❄️ សម្រាក 5s សម្អាត RAM មុនចូលភាគ '+(i+2)+'...';
-          await new Promise(r=>setTimeout(r,5000));
+          if(pTxt)pTxt.textContent='❄️ សម្រាក 8s សម្អាត RAM មុនចូលភាគ '+(i+2)+'...';
+          await new Promise(r=>setTimeout(r,8000));
         }
       }
       if(!bStop){
@@ -26604,6 +26657,7 @@ if (typeof window.addLog !== 'function') {
       <div id="cts75BatchList" style="display:flex;flex-direction:column;gap:5px;"></div>
     `;
     partsCard.appendChild(box);
+    try{const _lp=JSON.parse(localStorage.getItem('cts_pin_99')||'null');if(_lp&&_lp.tag&&(Date.now()-(_lp.t||0))<43200000){const _d=document.createElement('div');_d.style.cssText='font-size:10.5px;color:#fca5a5;background:rgba(127,29,29,0.25);border:1px solid rgba(239,68,68,0.45);border-radius:7px;padding:5px 8px;';_d.textContent='⚠️ លើកមុន App បិទនៅត្រង់៖ '+_lp.tag;box.appendChild(_d);}}catch{}
     document.getElementById('cts75BatchCfgBtn').onclick=()=>{try{if(typeof openExportVideoModal==='function')openExportVideoModal();}catch{}};
     document.getElementById('cts75BatchAllBtn').onclick=runBatchExport75;
     document.getElementById('cts75BatchStopBtn').onclick=()=>{bStop=true;try{if(typeof cancelVideoExport==='function')cancelVideoExport();}catch{}};
