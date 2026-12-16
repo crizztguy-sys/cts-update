@@ -14230,7 +14230,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
 
       const decCfg = { codec: vTrack.codec, codedWidth: vTrack.video?.width || vTrack.track_width, codedHeight: vTrack.video?.height || vTrack.track_height, hardwareAcceleration: 'no-preference' };
       if (desc) decCfg.description = desc;
-      if (pro?._softDec || renderDur > 120) {
+      if (pro?._softDec) {
         try {
           const swDec = Object.assign({}, decCfg, { hardwareAcceleration: 'prefer-software' });
           if ((await VideoDecoder.isConfigSupported(swDec))?.supported) decCfg.hardwareAcceleration = 'prefer-software';
@@ -14374,7 +14374,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         let nextIdx = samples.length;
         for (let k = Math.max(0, curIdx - 250); k < samples.length; k++) {
           const sk = samples[k];
-          if (!sk.is_sync) continue;
+          if (!sk || !sk.is_sync) continue;
           const cv = Number.isFinite(sk.cts) ? sk.cts : sk.dts;
           const tK = (loopOffsetUs / 1e6) + (cv / sk.timescale);
           if (tK >= targetSec) { nextIdx = k; break; }
@@ -14419,7 +14419,6 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
               const ctsVal = Number.isFinite(s.cts) ? s.cts : s.dts; const tsUs = loopOffsetUs + Math.round((ctsVal / s.timescale) * 1e6);
               if (tsUs / 1e6 >= renderDur + 0.5) { i = samples.length; break; }
               decoder.decode(new EncodedVideoChunk({ type: s.is_sync ? 'key' : 'delta', timestamp: tsUs, duration: Math.max(1000, Math.round((s.duration / s.timescale) * 1e6)), data: new Uint8Array(buf, s.offset - winStart, s.size) }));
-              if (loopCount === 1 && i >= 350 && samples[i - 350]) samples[i - 350] = null;
               i++;
             }
             buf = null;
@@ -14505,7 +14504,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       if (dErr || vErr || totalEncoded < 2) {
         try { videoEncoder?.close(); } catch {}
         try { audioEncoder?.close(); } catch {}
-        return self.postMessage({ type: 'fallback', reason: dErr?.message || vErr?.message || 'Decode err' });
+        return self.postMessage({ type: 'fallback', reason: dErr?.message || vErr?.message || 'Decode err', encoded: totalEncoded });
       }
       await new Promise(r => setTimeout(r, 50));
       self.postMessage({ type: 'progText', text: '⏳ កំពុងបិទ Video Encoder...' });
@@ -14831,7 +14830,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
           } else if (m.type === 'done') {
             Promise.allSettled(pendingPartSaves).then(() => resolve({ ok: true }));
           }
-          else if (m.type === 'fallback') resolve({ ok: false, fallback: true, reason: m.reason });
+          else if (m.type === 'fallback') resolve({ ok: false, fallback: true, reason: m.reason, encoded: m.encoded || 0 });
           else if (m.type === 'error') resolve({ ok: false, error: m.msg });
         };
         worker.onerror = err => resolve({ ok: false, fallback: true, reason: err.message });
@@ -14866,6 +14865,9 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         document.getElementById('expEtaTxt').textContent = '';
         toast('🎉 Export Pro Studio ជោគជ័យ 100%!');
       } else if (res.fallback && !exportAbort) {
+        if ((res.encoded || 0) > 60) {
+          throw new Error('បរាជ័យកណ្ដាលទី (' + (res.reason || 'Codec') + ')');
+        }
         try { if (keepAlive16) keepAlive16.pause(); } catch {}
         releaseWakeLock();
         return _prevStart15();
