@@ -26542,6 +26542,7 @@ if (typeof window.addLog !== 'function') {
 
   async function runBatchExport75(){
     if(bRun)return;
+    try{const _pb=document.getElementById('cts75CrashPinBox');if(_pb)_pb.remove();}catch{}
     const parts=await getDoneParts().catch(()=>[]);
     if(!parts.length)return toast('⚠️ មិនទាន់មានភាគរឿងដែលរួចរាល់ទេ!');
     bRun=true;bStop=false;
@@ -26688,7 +26689,7 @@ if (typeof window.addLog !== 'function') {
       <div id="cts75BatchList" style="display:flex;flex-direction:column;gap:5px;"></div>
     `;
     partsCard.appendChild(box);
-    try{const _lp=JSON.parse(localStorage.getItem('cts_pin_99')||'null');if(_lp&&_lp.tag&&(Date.now()-(_lp.t||0))<43200000){const _d=document.createElement('div');_d.style.cssText='font-size:10.5px;color:#fca5a5;background:rgba(127,29,29,0.25);border:1px solid rgba(239,68,68,0.45);border-radius:7px;padding:5px 8px;';_d.textContent='⚠️ លើកមុន App បិទនៅត្រង់៖ '+_lp.tag;box.appendChild(_d);}}catch{}
+    try{const _lp=JSON.parse(localStorage.getItem('cts_pin_99')||'null');if(_lp&&_lp.tag&&(Date.now()-(_lp.t||0))<43200000){const _d=document.createElement('div');_d.id='cts75CrashPinBox';_d.style.cssText='font-size:10.5px;color:#fca5a5;background:rgba(127,29,29,0.25);border:1px solid rgba(239,68,68,0.45);border-radius:7px;padding:5px 8px;';_d.textContent='⚠️ លើកមុន App បិទនៅត្រង់៖ '+_lp.tag;box.appendChild(_d);}}catch{}
     document.getElementById('cts75BatchCfgBtn').onclick=()=>{try{if(typeof openExportVideoModal==='function')openExportVideoModal();}catch{}};
     document.getElementById('cts75BatchAllBtn').onclick=runBatchExport75;
     document.getElementById('cts75BatchStopBtn').onclick=()=>{bStop=true;try{if(typeof cancelVideoExport==='function')cancelVideoExport();}catch{}};
