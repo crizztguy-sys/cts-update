@@ -14694,7 +14694,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       const crPitch = (document.getElementById('expIncCopyright')?.checked === false) ? 1.0 : (pro.crAudioPitch || 1.0);
 
       // Original Video Audio (with Anti-Copyright pitch shift if enabled!)
-      if (vidComp && vidVol > 0) { const d=vidComp.data,l=d.length,bSr=vidComp.sr*crPitch; for(let i=0;i<totF;i++){const x=(((ws+i/sr)*bSr)%l),i0=x|0,i1=(i0+1)%l;mono[i]+=(d[i0]+(d[i1]-d[i0])*(x-i0))*vidVol;} } else if(!vidComp&&hasV&&!vid.muted&&vidVol>0&&window.__ctsMixLargeVidAud57){ if (ws === 0) try { localStorage.setItem('cts_pin_99', JSON.stringify({ t: Date.now(), tag: 'MIX_VID_AUD_0' })); } catch {} await window.__ctsMixLargeVidAud57(ws,we,sr,mono,vidVol,crPitch,activeCues15); }
+      if (vidComp && vidVol > 0) { const d=vidComp.data,l=d.length,bSr=vidComp.sr*crPitch; for(let i=0;i<totF;i++){const x=(((ws+i/sr)*bSr)%l),i0=x|0,i1=(i0+1)%l;mono[i]+=(d[i0]+(d[i1]-d[i0])*(x-i0))*vidVol;} } else if(!vidComp&&hasV&&!vid.muted&&vidVol>0&&window.__ctsMixLargeVidAud57){ if (ws === 0) try { localStorage.setItem('cts_pin_99', JSON.stringify({ t: Date.now(), tag: 'MIX_VID_AUD_0' })); } catch {} await Promise.race([window.__ctsMixLargeVidAud57(ws,we,sr,mono,vidVol,crPitch,activeCues15), new Promise(r => setTimeout(r, 12000))]); }
 
       // Sponsor Video Audio (when active in [sponsorStart, sponsorEnd])
       if (sponsorComp && pro.sponsorOn && pro.sponsorVol > 0) {
@@ -14778,7 +14778,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
             if (window.__ctsBatchOn && bTxt && m.text) bTxt.textContent = m.text;
           } else if (m.type === 'reqAudio') {
             (async () => {
-              try { const pcmBuf = await Promise.race([mixWin(m.ws, m.we), new Promise((_, rj) => setTimeout(() => rj(new Error('Audio mix timeout')), 45000))]); worker.postMessage({ type: 'resAudio', id: m.id, pcmBuf }, [pcmBuf]); }
+              try { const pcmBuf = await Promise.race([mixWin(m.ws, m.we), new Promise((_, rj) => setTimeout(() => rj(new Error('Audio mix timeout')), 90000))]); worker.postMessage({ type: 'resAudio', id: m.id, pcmBuf }, [pcmBuf]); }
               catch (mixErr) { _mixTimeouts15++; console.warn('[CTS mixWin]', mixErr); const em = new Float32Array(Math.max(1, Math.round((m.we - m.ws) * aacCfg.sampleRate))).buffer; worker.postMessage({ type: 'resAudio', id: m.id, pcmBuf: em }, [em]); }
             })();
           } else if (m.type === 'partDone') {
@@ -26084,7 +26084,7 @@ if (typeof window.addLog !== 'function') {
               try{adec.decode(new EncodedAudioChunk({type:'key',timestamp:tu,duration:du,data:new Uint8Array(wAb,s.offset-wS,s.size)}));}catch(dx){dErr=dx;break;}
             }
             wAb=null;
-            await Promise.race([adec.flush(),new Promise(r=>setTimeout(r,15000))]);
+            await Promise.race([adec.flush(),new Promise(r=>setTimeout(r,5000))]);
             if(!dErr&&totF>0){
               const ab=new AudioBuffer({length:totF,numberOfChannels:oCh,sampleRate:oSr});
               let m0=new Float32Array(totF),off=0;for(const x of c0L){m0.set(x,off);off+=x.length;}ab.copyToChannel(m0,0);m0=null;
@@ -26111,7 +26111,7 @@ if (typeof window.addLog !== 'function') {
     }
     wAb=null;mx.finalize();
     const outBuf=tg.buffer;tg=null;mx=null;
-    try{return await Promise.race([ctx.decodeAudioData(outBuf),new Promise(r=>setTimeout(()=>r(null),15000))]);}catch{return null;}
+    try{return await Promise.race([ctx.decodeAudioData(outBuf),new Promise(r=>setTimeout(()=>r(null),5000))]);}catch{return null;}
   }
 
   let lPr=null,lUrl=null,_audWin57=null;
