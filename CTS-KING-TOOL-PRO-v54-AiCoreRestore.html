@@ -26518,13 +26518,16 @@ if (typeof window.addLog !== 'function') {
     const preExAny=isRes?await idbGetAll(PROJ_DB,PROJ_STORE).catch(()=>[]):[];
     const hasSp=preSpAny.length>0&&preSpAny.some(p=>p.videoBlob);
     const hasEx=isRes&&preExAny.length>0&&preExAny.some(p=>p.videoBlob);
-    if((!rf||!dur)&&hasSp){dur=preSpAny.reduce((m,p)=>Math.max(m,p.end||0),0);}
+    const startFromIdx=isRes?0:Math.max(0,parseInt(document.getElementById('ctsBpStartPartSel')?.value||'0',10)||0);
+    const rfIsSplit=Boolean(rf&&hasSp&&preSpAny.some(p=>p.videoBlob&&p.videoBlob.size===rf.size));
+    const useSpDirect=hasSp&&(startFromIdx>0||rfIsSplit||!rf);
+    if(useSpDirect){dur=preSpAny.reduce((m,p)=>Math.max(m,p.end||0),0);}
     else if((!rf||!dur)&&hasEx){dur=preExAny.reduce((m,p)=>Math.max(m,p.end||0),0);}
     if((!rf&&!hasSp&&!hasEx)||!dur)return toast('⚠️ សូមបញ្ចូល Video រឿងជាមុនសិន!');
     if(settings.provider!=='gemini'||!getProviderKeys('gemini').length)return toast('⚠️ ត្រូវការ Gemini API Key ក្នុង Settings ⚙️!');
-    const spA=document.getElementById('bpSplitConfigArea'),md=(!spA||spA.style.display!=='none'||(!rf&&hasSp))?'split':'full';
+    const spA=document.getElementById('bpSplitConfigArea'),md=(!spA||spA.style.display!=='none'||useSpDirect)?'split':'full';
     let spM=Math.max(1,Math.min(40,parseInt(document.getElementById('bpSplitMinsInp')?.value||'5',10)||5));
-    if(!rf&&hasSp&&preSpAny[0].splitMins){spM=preSpAny[0].splitMins;const _si=document.getElementById('bpSplitMinsInp');if(_si)_si.value=spM;}
+    if(useSpDirect&&preSpAny[0].splitMins){spM=preSpAny[0].splitMins;const _si=document.getElementById('bpSplitMinsInp');if(_si)_si.value=spM;}
     bpRun=true;bpAb=new AbortController();const sig=bpAb.signal,sB=document.getElementById('bpStartBtn'),rB=document.getElementById('bpResumeBtn'),stB=document.getElementById('bpStopBtn');
     sB.disabled=true;sB.textContent='⚡ កំពុងដំណើរការ...';rB.style.display='none';stB.style.display='inline-flex';stB.onclick=()=>bpAb?.abort();
     document.getElementById('bpOverallProg').classList.add('show');document.getElementById('bpStepProg').classList.add('show');
@@ -26532,15 +26535,14 @@ if (typeof window.addLog !== 'function') {
 
     try{
       setBoxStatus('bpStatusBox','info','🔍 កំពុងវិភាគ Video...');
-      const pr=rf?await probe57(rf).catch(()=>null):null;let legB=null;
-      if(rf&&!pr&&rf.size<=140*1024*1024)try{legB=await _pDec(URL.createObjectURL(rf),ctx);}catch{}
-      const preSp=md==='split'?(preSpAny.length?preSpAny:(hasEx?preExAny:[])):[],canRe=preSp.length>0&&(!rf||(preSp[0].splitMins===spM&&preSp[0].srcSize===rf.size));
+      const pr=(!useSpDirect&&rf)?await probe57(rf).catch(()=>null):null;let legB=null;
+      if(!useSpDirect&&rf&&!pr&&rf.size<=140*1024*1024)try{legB=await _pDec(URL.createObjectURL(rf),ctx);}catch{}
+      const preSp=md==='split'?(preSpAny.length?preSpAny:(hasEx?preExAny:[])):[],canRe=preSp.length>0&&(useSpDirect||!rf||(preSp[0].splitMins===spM&&preSp[0].srcSize===rf.size));
       const bld=(vs,sm,m)=>{if(!Array.isArray(vs)||!vs.length)return[];const tf=s=>((Number.isFinite(s?.dts)?s.dts:s?.cts)/(s?.timescale||1000))||0,ls=vs[vs.length-1],tl=Math.max(dur||0,tf(ls)+((ls?.duration||0)/(ls?.timescale||1000)));if(m==='full')return[{partIndex:0,sIdx:0,eIdx:vs.length,start:0,end:tl}];const sg=Math.max(60,(sm||10)*60),rs=[];let si=0,pi=0;while(si<vs.length){const sT=pi===0?0:tf(vs[si]),tE=(pi+1)*sg;let ei=vs.length;if(tE<tl-5){let kf=-1,fb=-1;for(let k=si+1;k<vs.length;k++){const tk=tf(vs[k]);if(tk>=tE){if(fb===-1)fb=k;if(vs[k].is_sync){kf=k;break;}if(tk-tE>25)break;}}ei=kf!==-1?kf:(fb!==-1?fb:vs.length);}const eT=ei<vs.length?tf(vs[ei]):tl;rs.push({partIndex:pi,sIdx:si,eIdx:ei,start:sT,end:eT});if(ei<=si)break;si=ei;pi++;}return rs;};
       const nP=md==='full'?1:Math.max(1,Math.ceil(dur/(spM*60))),pts=canRe?preSp.map(p=>({partIndex:p.partIndex,start:p.start,end:p.end})):((Array.isArray(pr?.vSamples)&&pr.vSamples.length)?bld(pr.vSamples,spM,md):Array.from({length:nP},(_,k)=>({partIndex:k,start:k*spM*60,end:k===nP-1?dur:(k+1)*spM*60})));
       const srcC=document.getElementById('bpSrcLang').value,tgtC=document.getElementById('bpTgtLang').value,srcN=srcC==='auto'?'Auto-Detect':getLangObj(srcC).name,tgtN=getLangObj(tgtC).name,stK=document.getElementById('bpToneSync')?.value||'natural',fidK=document.getElementById('bpFidelity')?.value||'exact';
       const stMap={'natural':'Natural everyday spoken Khmer.','story-wit':'Engaging witty storyteller Khmer.','comedy-banter':'SMART COMEDY: Funny natural Khmer banter at light/boasting moments.','comedy-roast':'SMART COMEDY: Sharp funny Khmer roasts at arrogant moments.','comedy-genz':'SMART COMEDY: Modern Khmer Gen-Z slang at funny moments.','comedy-meme':'SMART COMEDY: Exaggerated funny Khmer meme reactions.','comedy-dry':'SMART COMEDY: Deadpan dry Khmer humor.','comedy-country':'SMART COMEDY: Warm Khmer countryside humor.','dramatic':'Expressive dramatic Khmer.','ancient':'Classical royal/martial-arts Khmer.'};
 
-      const startFromIdx=isRes?0:Math.max(0,parseInt(document.getElementById('ctsBpStartPartSel')?.value||'0',10)||0);
       let ex=[];
       if(isRes){ex=await idbGetAll(PROJ_DB,PROJ_STORE);}
       else if(startFromIdx>0){
