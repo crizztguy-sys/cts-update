@@ -1963,8 +1963,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
   window.callGeminiParts = async function(apiKey, model, sys, parts, signal) {
     const hasMedia = Array.isArray(parts) && parts.some(p => p && p.inlineData);
     const genCfg = { temperature: 0.3, maxOutputTokens: 16384 };
-    if (/gemini-(3\.6|3\.8|4)/i.test(model)) genCfg.thinkingConfig = { thinkingLevel: 'LOW' };
-    else if (/gemini-2\.5/i.test(model)) genCfg.thinkingConfig = { thinkingBudget: 0 };
+    if (/gemini-(3\.8|4)/i.test(model)) genCfg.thinkingConfig = { thinkingLevel: 'LOW' };
     const sendReq = async (cfg) => {
       const bodyObj = {
         contents: [{ role: 'user', parts }], generationConfig: cfg,
@@ -25885,7 +25884,7 @@ if (typeof window.addLog !== 'function') {
     if(_prPool)_prPool();
     const list=document.getElementById('keyPoolList'); if(!list||!Array.isArray(apiKeyPool))return;
     const items=list.querySelectorAll('.key-pool-item');
-    const _selM=document.getElementById('geminiModel')?.value||settings.geminiModel||'gemini-3.8-flash',_chkMs=[_selM,'gemini-3.8-flash','gemini-4-hydrogen','gemini-3.6-flash','gemini-2.5-flash'].filter((m,i,a)=>m&&a.indexOf(m)===i);apiKeyPool.forEach((it,ix)=>{const el=items[ix],mt=el?.querySelector('.key-pool-meta');if(!mt)return;mt.querySelector('.cts57-kb')?.remove();if(it.provider!=='gemini'){const s=getKS(it.key,'gen');if(s.state!=='ok'){const b=document.createElement('span');b.className='cts57-kb';b.style.cssText='font-size:9.5px;padding:1px 5px;border-radius:4px;background:#3b1019;color:#fca5a5;white-space:nowrap;';b.textContent=s.state==='cool'?('⏳ '+s.w+'s'):'🔴 Limit';mt.appendChild(b);}return;}const sAll=getKS(it.key,'all');let txt='',bg='#3b1019',fg='#fca5a5';if(sAll.state==='limit'){txt='🔴 Limit';}else{const s0=getKS(it.key,'gen|'+_selM);if(s0.state==='cool'){txt='⏳ '+s0.w+'s';}else if(s0.state==='limit'){const okM=_chkMs.some(m=>getKS(it.key,'gen|'+m).state==='ok');if(okM){txt='⚡ Auto';bg='rgba(16,185,129,0.18)';fg='#6ee7b7';}else{let cw=Infinity;for(const m of _chkMs){const sm=getKS(it.key,'gen|'+m);if(sm.state==='cool')cw=Math.min(cw,sm.w);}txt=isFinite(cw)?('⏳ '+cw+'s'):'🔴 Limit';}}}if(txt){const b=document.createElement('span');b.className='cts57-kb';b.style.cssText='font-size:9.5px;padding:1px 5px;border-radius:4px;background:'+bg+';color:'+fg+';white-space:nowrap;';b.textContent=txt;mt.appendChild(b);}});
+    const _selM=settings.geminiModel||'gemini-4-hydrogen',_chkMs=[_selM,'gemini-3.8-flash','gemini-3.6-flash','gemini-2.5-flash','gemini-4-argon'].filter((m,i,a)=>m&&a.indexOf(m)===i);apiKeyPool.forEach((it,ix)=>{const el=items[ix],mt=el?.querySelector('.key-pool-meta');if(!mt)return;mt.querySelector('.cts57-kb')?.remove();if(it.provider!=='gemini'){const s=getKS(it.key,'gen');if(s.state!=='ok'){const b=document.createElement('span');b.className='cts57-kb';b.style.cssText='font-size:9.5px;padding:1px 5px;border-radius:4px;background:#3b1019;color:#fca5a5;white-space:nowrap;';b.textContent=s.state==='cool'?('⏳ '+s.w+'s'):'🔴 Limit';mt.appendChild(b);}return;}const sAll=getKS(it.key,'all');let txt='',bg='#3b1019',fg='#fca5a5';if(sAll.state==='limit'){txt='🔴 Limit';}else{const s0=getKS(it.key,'gen|'+_selM);if(s0.state==='cool'){txt='⏳ '+s0.w+'s';}else if(s0.state==='limit'){const okM=_chkMs.some(m=>getKS(it.key,'gen|'+m).state==='ok');if(okM){txt='⚡ Auto';bg='rgba(16,185,129,0.18)';fg='#6ee7b7';}else{let cw=Infinity;for(const m of _chkMs){const sm=getKS(it.key,'gen|'+m);if(sm.state==='cool')cw=Math.min(cw,sm.w);}txt=isFinite(cw)?('⏳ '+cw+'s'):'🔴 Limit';}}}if(txt){const b=document.createElement('span');b.className='cts57-kb';b.style.cssText='font-size:9.5px;padding:1px 5px;border-radius:4px;background:'+bg+';color:'+fg+';white-space:nowrap;';b.textContent=txt;mt.appendChild(b);}});
   };
   const _prRst=window.resetAllKeyLimits;
   window.resetAllKeyLimits=function(){kh.clear();actIdx=0;lastFastM=null;if(_prRst)_prRst();else{try{window.renderKeyPool();}catch{}toast('♻️ Reset Limits!');}};
@@ -25898,8 +25897,8 @@ if (typeof window.addLog !== 'function') {
     const all=getProviderKeys(prov);if(!all.length)throw new Error('មិនទាន់មាន API Key!');
     const au=isAutoM();
     if(prov==='gemini'){
-      const hm=Array.isArray(extra)&&extra.length>0,sel=document.getElementById('geminiModel')?.value||settings.geminiModel||'gemini-3.8-flash',lk=Boolean(settings.lockModel&&document.getElementById('lockGeminiModelChk')?.checked);
-      const _baseMs=hm?[sel,'gemini-3.8-flash','gemini-4-hydrogen','gemini-3.6-flash','gemini-2.5-flash']:[sel,'gemini-3.8-flash','gemini-4-hydrogen','gemini-3.6-flash','gemini-2.5-flash','gemini-3.5-flash-lite','gemini-3.1-flash-lite'];
+      const hm=Array.isArray(extra)&&extra.length>0,sel=settings.geminiModel||'gemini-4-hydrogen',lk=Boolean(settings.lockModel&&document.getElementById('lockGeminiModelChk')?.checked);
+      const _baseMs=hm?[sel,'gemini-4-hydrogen','gemini-3.8-flash','gemini-3.6-flash','gemini-2.5-flash','gemini-4-argon']:[sel,'gemini-4-hydrogen','gemini-3.8-flash','gemini-3.6-flash','gemini-2.5-flash','gemini-4-argon','gemini-3.5-flash-lite','gemini-3.1-flash-lite'];
       const ms=(lastFastM&&lastFastM!==sel&&all.every(k=>getKS(k,'gen|'+sel).state==='limit')?[sel,lastFastM,..._baseMs]:_baseMs).filter((m,i,a)=>m&&a.indexOf(m)===i);
       const parts=extra?[...extra,{text:user}]:[{text:user}]; let lastErr=null;
       for(let r=0;r<(au?4:1);r++){
@@ -25926,7 +25925,7 @@ if (typeof window.addLog !== 'function') {
                 if(nx)syncKUI('gemini',nx,'🔄 Key #'+kn+' ('+(rs==='rpm'?'Cooldown':'Limit')+') → Key បម្រុង #'+(all.indexOf(nx)+1));
                 if(!au)throw new Error('Key #'+kn+' ដល់កំណត់!'); continue;
               }
-              if([500,502,503,504].includes(lastErr.status)||(!lastErr.status&&/fetch|network|load failed/i.test(msg))){minW=Math.min(minW,4000);if((lastErr.status===503||lastErr.status===504)&&m===sel)sel503=true;if((lastErr.status===503||lastErr.status===504||++mErr>=2)&&ms.length>1)break;continue;} throw lastErr;
+              if([500,502,503,504].includes(lastErr.status)||(!lastErr.status&&/fetch|network|load failed/i.test(msg))){minW=Math.min(minW,4000);if(lastErr.status===503&&m===sel)sel503=true;if((lastErr.status===503||++mErr>=2)&&ms.length>1)break;continue;} throw lastErr;
             }finally{clearTimeout(tm);if(sig)sig.removeEventListener('abort',onA);}
           }
         }
