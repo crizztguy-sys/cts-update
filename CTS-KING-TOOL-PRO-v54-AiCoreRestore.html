@@ -52,7 +52,7 @@
     .wm-text-el { font-size: 8.5px; font-weight: 800; color: #fcd34d; text-shadow: 0 1px 4px #000; white-space: pre-wrap; text-align: center; line-height: 1.24; }
     #wmContainer.cts-cvs-mode #wmImgEl, #wmContainer.cts-cvs-mode #wmTextEl, #wmContainer.cts-cvs-mode #wmDividerLine { display: none !important; }
     #wmPreviewCanvas { display: block; pointer-events: none; }
-    .blur-box { position: absolute; left: 6%; right: 6%; bottom: 10%; height: 28px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); background: rgba(20,6,10,0.35); border: 1px dashed rgba(239,68,68,0.65); border-radius: 4px; display: none; pointer-events: none; z-index: 2; }
+    .blur-box { position: absolute; left: 6%; right: 6%; bottom: 10%; height: 28px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); background: rgba(20,6,10,0.35); border: none; border-radius: 8px; display: none; pointer-events: none; z-index: 2; -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%); transition: opacity 0.14s ease; }
     .blur-box.on { display: block; }
     .sub-overlay { position: absolute; left: 5%; right: 5%; bottom: 8%; text-align: center; pointer-events: none; z-index: 6; }
     .sub-pill { display: inline-block; padding: 3px 8px; border-radius: 5px; background: rgba(15,4,7,0.88); border: 1px solid rgba(239,68,68,0.55); color: #fef08a; font-size: 11px; font-weight: 700; line-height: 1.35; text-shadow: 0 1px 3px #000; }
@@ -529,6 +529,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       </div>
       <div class="panel-card">
         <div class="panel-title"><span>💧 ប្រអប់ Blur</span><button class="btn btn-sm" id="blurToggleBtn" onclick="toggleBlur()">បិទ</button></div>
+        <label class="chk-row" style="margin:4px 0 6px;padding:6px 8px;border-radius:8px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.35);"><input type="checkbox" id="proAutoBlurChk"><span style="font-size:11.5px;font-weight:700;color:#bae6fd;">🤖 Auto-Blur (ចាប់ឱបតាមទំហំអក្សរ ១–២ ជួរស្វ័យប្រវត្តិ)</span></label>
         <div class="range-row"><span>ទីតាំង</span><input type="range" id="blurPosRange" min="2" max="60" value="10" oninput="document.getElementById('blurBox').style.bottom=this.value+'%'"></div>
         <div class="range-row"><span>កម្ពស់</span><input type="range" id="blurHeightRange" min="16" max="80" value="28" oninput="document.getElementById('blurBox').style.height=this.value+'px'"></div>
       </div>
@@ -13813,7 +13814,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
     }
 
     const segCache = {};
-    let subCache = { key: '', canvas: null, x: 0, y: 0 }, blurTmpCvs = null, tickerStrip = { key: '', canvas: null, w: 0, h: 0 }, ownerCache = { key: '', canvas: null, w: 0, h: 0 }, logoBadgeCache = { key: '', canvas: null, w: 0, h: 0 }, logoFxCvs = null;
+    let subCache = { key: '', canvas: null, x: 0, y: 0 }, blurTmpCvs = null, blurDrawCvs = null, blurScanCvs = null, autoBlurSt = { on: false, x: 0.1, y: 0.76, w: 0.8, h: 0.12, alpha: 0, hold: 0, f: 0 }, tickerStrip = { key: '', canvas: null, w: 0, h: 0 }, ownerCache = { key: '', canvas: null, w: 0, h: 0 }, logoBadgeCache = { key: '', canvas: null, w: 0, h: 0 }, logoFxCvs = null;
 
     function wrapLines(ctx, text, maxW, loc) {
       if (!segCache[loc] && typeof Intl !== 'undefined' && Intl.Segmenter) segCache[loc] = new Intl.Segmenter(loc, { granularity: 'word' });
@@ -13884,54 +13885,144 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         ctx.fillStyle = bgObj.grad; ctx.fillRect(0, 0, cw, ch);
       }
 
-      // 1. Touch-Positioned Blur Box (Real Water-Droplet Glass Blur + 5 Styles)
+      // 1. Touch-Positioned or Auto-Detect Blur Box (Soft Feathered Edges, Tight-Fit Text)
       if (cfg.incBlur) {
-        const bx = Math.max(0, Math.round(((pro.blurX ?? 6) / 100) * cw));
-        const bw = Math.max(20, Math.min(cw - bx, Math.round(((pro.blurW ?? 88) / 100) * cw)));
-        const bh = Math.max(16, Math.round(pro.blurH ? (pro.blurH / 100) * ch : cfg.bH));
-        const by = Math.max(0, Math.min(ch - bh, Math.round(((pro.blurY ?? 80) / 100) * ch)));
-        const bst = cfg.blurStyle || 'soft', bpwr = cfg.blurPower || 14;
-        ctx.save();
-        if (bst === 'black') {
-          ctx.fillStyle = 'rgba(0,0,0,0.97)';
-          ctx.fillRect(bx, by, bw, bh);
-        } else if (bst === 'mosaic') {
-          const factor = Math.max(12, Math.round(bpwr * 1.4));
-          if (!blurTmpCvs) blurTmpCvs = new OffscreenCanvas(8, 4);
-          const dw = Math.max(4, Math.round(bw / factor)), dh = Math.max(3, Math.round(bh / factor));
-          if (blurTmpCvs.width !== dw || blurTmpCvs.height !== dh) { blurTmpCvs.width = dw; blurTmpCvs.height = dh; }
-          blurTmpCvs.getContext('2d').drawImage(ctx.canvas, bx, by, bw, bh, 0, 0, dw, dh);
-          ctx.imageSmoothingEnabled = false;
-          ctx.drawImage(blurTmpCvs, 0, 0, dw, dh, bx, by, bw, bh);
-          ctx.imageSmoothingEnabled = true;
-          ctx.fillStyle = 'rgba(255,255,255,0.05)';
-          ctx.fillRect(bx, by, bw, bh);
-        } else {
-          const rad = bst === 'heavy' ? Math.max(14, bpwr + 6) : (bst === 'frosted' ? Math.max(10, bpwr) : Math.max(8, Math.round(bpwr * 0.85)));
-          const pad = Math.min(32, rad * 2);
-          const sx = Math.max(0, bx - pad), sy = Math.max(0, by - pad);
-          const ex = Math.min(cw, bx + bw + pad), ey = Math.min(ch, by + bh + pad);
-          const sw = Math.max(8, ex - sx), sh = Math.max(8, ey - sy);
-          const bScale = 0.25, dw = Math.max(8, Math.round(sw * bScale)), dh = Math.max(8, Math.round(sh * bScale));
-          if (!blurTmpCvs) blurTmpCvs = new OffscreenCanvas(dw, dh);
-          if (blurTmpCvs.width !== dw || blurTmpCvs.height !== dh) { blurTmpCvs.width = dw; blurTmpCvs.height = dh; }
-          const btx = blurTmpCvs.getContext('2d');
-          btx.clearRect(0, 0, dw, dh);
-          btx.filter = 'blur(' + Math.max(1.5, rad * bScale).toFixed(1) + 'px)';
-          btx.drawImage(ctx.canvas, sx, sy, sw, sh, 0, 0, dw, dh);
-          btx.filter = 'none';
-          ctx.beginPath();
-          if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 10); else ctx.rect(bx, by, bw, bh);
-          ctx.clip();
-          ctx.imageSmoothingEnabled = true;
-          ctx.drawImage(blurTmpCvs, (bx - sx) * bScale, (by - sy) * bScale, bw * bScale, bh * bScale, bx, by, bw, bh);
-          ctx.fillStyle = bst === 'frosted' ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.06)';
-          ctx.fillRect(bx, by, bw, bh);
-          ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-          ctx.lineWidth = 1;
-          ctx.stroke();
+        let bx = Math.max(0, Math.round(((pro.blurX ?? 6) / 100) * cw));
+        let bw = Math.max(20, Math.min(cw - bx, Math.round(((pro.blurW ?? 88) / 100) * cw)));
+        let bh = Math.max(16, Math.round(pro.blurH ? (pro.blurH / 100) * ch : cfg.bH));
+        let by = Math.max(0, Math.min(ch - bh, Math.round(((pro.blurY ?? 80) / 100) * ch)));
+        let blurAlpha = 1.0;
+
+        if (pro.autoBlur) {
+          const SW = 96, SH = 56, rx0 = 0.06, rw0 = 0.88, ry0 = 0.54, rh0 = 0.39;
+          if ((autoBlurSt.f++ % 4) === 0) {
+            if (!blurScanCvs) blurScanCvs = new OffscreenCanvas(SW, SH);
+            const sctx = blurScanCvs.getContext('2d', { willReadFrequently: true });
+            sctx.drawImage(ctx.canvas, Math.round(cw * rx0), Math.round(ch * ry0), Math.round(cw * rw0), Math.round(ch * rh0), 0, 0, SW, SH);
+            const d = sctx.getImageData(0, 0, SW, SH).data;
+            const luma = new Uint8Array(SW * SH);
+            for (let p = 0, q = 0; p < luma.length; p++, q += 4) luma[p] = (d[q] * 77 + d[q + 1] * 150 + d[q + 2] * 29) >> 8;
+            const rowHits = new Uint16Array(SH), hitMask = new Uint8Array(SW * SH);
+            for (let r = 1; r < SH - 1; r++) {
+              const rowOff = r * SW;
+              for (let c = 2; c < SW - 2; c++) {
+                const y = luma[rowOff + c];
+                if (y > 180) {
+                  const eH = Math.abs(y - luma[rowOff + c - 2]) > 50 || Math.abs(y - luma[rowOff + c + 2]) > 50;
+                  const oD = luma[rowOff - SW + c] < 120 || luma[rowOff + SW + c] < 120;
+                  if (eH && oD) { hitMask[rowOff + c] = 1; rowHits[r]++; }
+                }
+              }
+            }
+            let bands = [], inB = false, bS = 0, bHits = 0;
+            for (let r = 0; r < SH; r++) {
+              if (rowHits[r] >= 3) {
+                if (!inB) { inB = true; bS = r; bHits = 0; }
+                bHits += rowHits[r];
+              } else if (inB) {
+                const gapOk = (r + 1 < SH && rowHits[r + 1] >= 3) || (r + 2 < SH && rowHits[r + 2] >= 3);
+                if (!gapOk) { bands.push({ s: bS, e: r - 1, hits: bHits }); inB = false; }
+              }
+            }
+            if (inB) bands.push({ s: bS, e: SH - 1, hits: bHits });
+            if (bands.length > 1) {
+              const merged = [bands[0]];
+              for (let k = 1; k < bands.length; k++) {
+                const prev = merged[merged.length - 1];
+                if (bands[k].s - prev.e <= 4) { prev.e = bands[k].e; prev.hits += bands[k].hits; }
+                else merged.push(bands[k]);
+              }
+              bands = merged;
+            }
+            let best = null;
+            for (const bd of bands) {
+              if ((bd.e - bd.s + 1) >= 2 && bd.hits >= 8 && (!best || bd.hits > best.hits)) best = bd;
+            }
+            if (best) {
+              const colHits = new Uint16Array(SW);
+              for (let r = best.s; r <= best.e; r++) for (let c = 0; c < SW; c++) if (hitMask[r * SW + c]) colHits[c]++;
+              let pkC = Math.floor(SW / 2), pkV = 0;
+              for (let c = 6; c < SW - 6; c++) {
+                let sum = 0; for (let k = -5; k <= 5; k++) sum += colHits[c + k];
+                if (sum > pkV) { pkV = sum; pkC = c; }
+              }
+              let c0 = pkC, c1 = pkC, gap = 0;
+              for (let c = pkC; c >= 0; c--) { if (colHits[c] > 0) { c0 = c; gap = 0; } else if (++gap > 6) break; }
+              gap = 0;
+              for (let c = pkC; c < SW; c++) { if (colHits[c] > 0) { c1 = c; gap = 0; } else if (++gap > 6) break; }
+              const padC = 4, padR = 2.6;
+              const nx = Math.max(0.02, rx0 + (Math.max(0, c0 - padC) / SW) * rw0);
+              const nx2 = Math.min(0.98, rx0 + (Math.min(SW, c1 + 1 + padC) / SW) * rw0);
+              const ny = Math.max(0.45, ry0 + (Math.max(0, best.s - padR) / SH) * rh0);
+              const ny2 = Math.min(0.96, ry0 + (Math.min(SH, best.e + 1 + padR) / SH) * rh0);
+              const tw = Math.max(0.22, Math.min(0.96, nx2 - nx)), th = Math.max(0.075, Math.min(0.27, ny2 - ny));
+              const tx = Math.max(0.02, Math.min(0.98 - tw, nx)), ty = Math.max(0.45, Math.min(0.96 - th, ny));
+              const lrp = autoBlurSt.alpha < 0.25 ? 0.88 : 0.42;
+              autoBlurSt.x += (tx - autoBlurSt.x) * lrp; autoBlurSt.y += (ty - autoBlurSt.y) * lrp;
+              autoBlurSt.w += (tw - autoBlurSt.w) * lrp; autoBlurSt.h += (th - autoBlurSt.h) * lrp;
+              autoBlurSt.hold = 16; autoBlurSt.alpha = Math.min(1, autoBlurSt.alpha + 0.45);
+            } else {
+              if (autoBlurSt.hold > 0) autoBlurSt.hold--;
+              else autoBlurSt.alpha = Math.max(0, autoBlurSt.alpha - 0.14);
+            }
+          }
+          bx = Math.round(autoBlurSt.x * cw); by = Math.round(autoBlurSt.y * ch);
+          bw = Math.max(24, Math.min(cw - bx, Math.round(autoBlurSt.w * cw)));
+          bh = Math.max(18, Math.min(ch - by, Math.round(autoBlurSt.h * ch)));
+          blurAlpha = autoBlurSt.alpha;
         }
-        ctx.restore();
+
+        if (blurAlpha > 0.02) {
+          const bst = cfg.blurStyle || 'soft', bpwr = cfg.blurPower || 14;
+          if (!blurDrawCvs) blurDrawCvs = new OffscreenCanvas(bw, bh);
+          if (blurDrawCvs.width !== bw || blurDrawCvs.height !== bh) { blurDrawCvs.width = bw; blurDrawCvs.height = bh; }
+          const bdtx = blurDrawCvs.getContext('2d');
+          bdtx.clearRect(0, 0, bw, bh);
+          bdtx.globalCompositeOperation = 'source-over';
+          if (bst === 'black') {
+            bdtx.fillStyle = 'rgba(0,0,0,0.96)'; bdtx.fillRect(0, 0, bw, bh);
+          } else if (bst === 'mosaic') {
+            const factor = Math.max(12, Math.round(bpwr * 1.4));
+            if (!blurTmpCvs) blurTmpCvs = new OffscreenCanvas(8, 4);
+            const dw = Math.max(4, Math.round(bw / factor)), dh = Math.max(3, Math.round(bh / factor));
+            if (blurTmpCvs.width !== dw || blurTmpCvs.height !== dh) { blurTmpCvs.width = dw; blurTmpCvs.height = dh; }
+            blurTmpCvs.getContext('2d').drawImage(ctx.canvas, bx, by, bw, bh, 0, 0, dw, dh);
+            bdtx.imageSmoothingEnabled = false;
+            bdtx.drawImage(blurTmpCvs, 0, 0, dw, dh, 0, 0, bw, bh);
+            bdtx.imageSmoothingEnabled = true;
+            bdtx.fillStyle = 'rgba(255,255,255,0.05)'; bdtx.fillRect(0, 0, bw, bh);
+          } else {
+            const rad = bst === 'heavy' ? Math.max(14, bpwr + 6) : (bst === 'frosted' ? Math.max(10, bpwr) : Math.max(8, Math.round(bpwr * 0.85)));
+            const pad = Math.min(32, rad * 2);
+            const sx = Math.max(0, bx - pad), sy = Math.max(0, by - pad);
+            const ex = Math.min(cw, bx + bw + pad), ey = Math.min(ch, by + bh + pad);
+            const sw = Math.max(8, ex - sx), sh = Math.max(8, ey - sy);
+            const bScale = 0.25, dw = Math.max(8, Math.round(sw * bScale)), dh = Math.max(8, Math.round(sh * bScale));
+            if (!blurTmpCvs) blurTmpCvs = new OffscreenCanvas(dw, dh);
+            if (blurTmpCvs.width !== dw || blurTmpCvs.height !== dh) { blurTmpCvs.width = dw; blurTmpCvs.height = dh; }
+            const btx = blurTmpCvs.getContext('2d');
+            btx.clearRect(0, 0, dw, dh);
+            btx.filter = 'blur(' + Math.max(1.5, rad * bScale).toFixed(1) + 'px)';
+            btx.drawImage(ctx.canvas, sx, sy, sw, sh, 0, 0, dw, dh);
+            btx.filter = 'none';
+            bdtx.imageSmoothingEnabled = true;
+            bdtx.drawImage(blurTmpCvs, (bx - sx) * bScale, (by - sy) * bScale, bw * bScale, bh * bScale, 0, 0, bw, bh);
+            bdtx.fillStyle = bst === 'frosted' ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.04)';
+            bdtx.fillRect(0, 0, bw, bh);
+          }
+          // Soft Vertical + Horizontal Feather Mask (0 hard lines!)
+          bdtx.globalCompositeOperation = 'destination-in';
+          const vg = bdtx.createLinearGradient(0, 0, 0, bh);
+          vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.22, 'rgba(0,0,0,1)'); vg.addColorStop(0.78, 'rgba(0,0,0,1)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
+          bdtx.fillStyle = vg; bdtx.fillRect(0, 0, bw, bh);
+          if (bw < cw * 0.94) {
+            const hg = bdtx.createLinearGradient(0, 0, bw, 0);
+            hg.addColorStop(0, 'rgba(0,0,0,0)'); hg.addColorStop(0.08, 'rgba(0,0,0,1)'); hg.addColorStop(0.92, 'rgba(0,0,0,1)'); hg.addColorStop(1, 'rgba(0,0,0,0)');
+            bdtx.fillStyle = hg; bdtx.fillRect(0, 0, bw, bh);
+          }
+          bdtx.globalCompositeOperation = 'source-over';
+          ctx.save(); ctx.globalAlpha = blurAlpha; ctx.drawImage(blurDrawCvs, bx, by); ctx.restore();
+        }
       }
 
       // 2. Studio Pro Logo + Centered Below Text (22% crisp proportion + 5 Studio Pro Effects)
@@ -14582,7 +14673,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         pin99('VENC_FLUSH_DONE_' + pi);
         if (pi + 1 >= numParts) {
           try { canvas.width = 1; canvas.height = 1; } catch {}
-          try { if (blurTmpCvs) { blurTmpCvs.width = 1; blurTmpCvs.height = 1; blurTmpCvs = null; } } catch {}
+          try { if (blurTmpCvs) { blurTmpCvs.width = 1; blurTmpCvs.height = 1; blurTmpCvs = null; } if (blurDrawCvs) { blurDrawCvs.width = 1; blurDrawCvs.height = 1; blurDrawCvs = null; } if (blurScanCvs) { blurScanCvs.width = 1; blurScanCvs.height = 1; blurScanCvs = null; } } catch {}
           try { if (logoBmp?.close) logoBmp.close(); logoBmp = null; } catch {}
           try { if (bgBmp?.close) bgBmp.close(); bgBmp = null; } catch {}
           try {
@@ -29216,20 +29307,129 @@ window.__cts76PresetMgr = { openPresetModal, openBatchPresetPickerModal, preview
     if (lsR && !lsR.dataset.ctsLogoBound) { lsR.dataset.ctsLogoBound = '1'; lsR.addEventListener('input', () => window.__ctsSyncLogoPro()); }
   }
 
+  let autoBlurPvTimer = null, autoBlurPvCvs = null, autoBlurPvSt = { x: 0.1, y: 0.76, w: 0.8, h: 0.12, alpha: 0, hold: 0 };
+
+  function runAutoBlurPreviewTick() {
+    const p = ensureProOwnerDefaults();
+    const bb = document.getElementById('blurBox'), vid = document.getElementById('videoPlayer');
+    if (!bb || !p.autoBlur || !bb.classList.contains('on')) return;
+    if (!vid || !vid.src || vid.readyState < 2 || !vid.videoWidth) return;
+    const SW = 96, SH = 56, rx0 = 0.06, rw0 = 0.88, ry0 = 0.54, rh0 = 0.39;
+    if (!autoBlurPvCvs) { autoBlurPvCvs = document.createElement('canvas'); autoBlurPvCvs.width = SW; autoBlurPvCvs.height = SH; }
+    const sctx = autoBlurPvCvs.getContext('2d', { willReadFrequently: true });
+    const vw = vid.videoWidth, vh = vid.videoHeight;
+    sctx.save(); sctx.clearRect(0, 0, SW, SH);
+    if (p.crMirror) { sctx.translate(SW, 0); sctx.scale(-1, 1); }
+    sctx.drawImage(vid, Math.round(vw * rx0), Math.round(vh * ry0), Math.round(vw * rw0), Math.round(vh * rh0), 0, 0, SW, SH);
+    sctx.restore();
+    const d = sctx.getImageData(0, 0, SW, SH).data;
+    const luma = new Uint8Array(SW * SH);
+    for (let i = 0, q = 0; i < luma.length; i++, q += 4) luma[i] = (d[q] * 77 + d[q + 1] * 150 + d[q + 2] * 29) >> 8;
+    const rowHits = new Uint16Array(SH), hitMask = new Uint8Array(SW * SH);
+    for (let r = 1; r < SH - 1; r++) {
+      const rowOff = r * SW;
+      for (let c = 2; c < SW - 2; c++) {
+        const y = luma[rowOff + c];
+        if (y > 180) {
+          const eH = Math.abs(y - luma[rowOff + c - 2]) > 50 || Math.abs(y - luma[rowOff + c + 2]) > 50;
+          const oD = luma[rowOff - SW + c] < 120 || luma[rowOff + SW + c] < 120;
+          if (eH && oD) { hitMask[rowOff + c] = 1; rowHits[r]++; }
+        }
+      }
+    }
+    let bands = [], inB = false, bS = 0, bHits = 0;
+    for (let r = 0; r < SH; r++) {
+      if (rowHits[r] >= 3) { if (!inB) { inB = true; bS = r; bHits = 0; } bHits += rowHits[r]; }
+      else if (inB) {
+        if ((r + 1 < SH && rowHits[r + 1] >= 3) || (r + 2 < SH && rowHits[r + 2] >= 3)) continue;
+        bands.push({ s: bS, e: r - 1, hits: bHits }); inB = false;
+      }
+    }
+    if (inB) bands.push({ s: bS, e: SH - 1, hits: bHits });
+    let best = null;
+    for (const bd of bands) if ((bd.e - bd.s + 1) >= 2 && bd.hits >= 8 && (!best || bd.hits > best.hits)) best = bd;
+    if (best) {
+      const colHits = new Uint16Array(SW);
+      for (let r = best.s; r <= best.e; r++) for (let c = 0; c < SW; c++) if (hitMask[r * SW + c]) colHits[c]++;
+      let pkC = Math.floor(SW / 2), pkV = 0;
+      for (let c = 6; c < SW - 6; c++) { let sum = 0; for (let k = -5; k <= 5; k++) sum += colHits[c + k]; if (sum > pkV) { pkV = sum; pkC = c; } }
+      let c0 = pkC, c1 = pkC, gap = 0;
+      for (let c = pkC; c >= 0; c--) { if (colHits[c] > 0) { c0 = c; gap = 0; } else if (++gap > 6) break; }
+      gap = 0;
+      for (let c = pkC; c < SW; c++) { if (colHits[c] > 0) { c1 = c; gap = 0; } else if (++gap > 6) break; }
+      const nx = Math.max(0.02, rx0 + (Math.max(0, c0 - 4) / SW) * rw0), nx2 = Math.min(0.98, rx0 + (Math.min(SW, c1 + 5) / SW) * rw0);
+      const ny = Math.max(0.45, ry0 + (Math.max(0, best.s - 2.6) / SH) * rh0), ny2 = Math.min(0.96, ry0 + (Math.min(SH, best.e + 3.6) / SH) * rh0);
+      const tw = Math.max(0.22, Math.min(0.96, nx2 - nx)), th = Math.max(0.075, Math.min(0.27, ny2 - ny));
+      autoBlurPvSt.x = Math.max(0.02, Math.min(0.98 - tw, nx)); autoBlurPvSt.y = Math.max(0.45, Math.min(0.96 - th, ny));
+      autoBlurPvSt.w = tw; autoBlurPvSt.h = th; autoBlurPvSt.hold = 4; autoBlurPvSt.alpha = 1;
+    } else {
+      if (autoBlurPvSt.hold > 0) autoBlurPvSt.hold--;
+      else autoBlurPvSt.alpha = Math.max(0, autoBlurPvSt.alpha - 0.35);
+    }
+    bb.style.left = (autoBlurPvSt.x * 100).toFixed(1) + '%';
+    bb.style.top = (autoBlurPvSt.y * 100).toFixed(1) + '%';
+    bb.style.width = (autoBlurPvSt.w * 100).toFixed(1) + '%';
+    bb.style.height = (autoBlurPvSt.h * 100).toFixed(1) + '%';
+    bb.style.bottom = 'auto'; bb.style.right = 'auto';
+    bb.style.opacity = autoBlurPvSt.alpha.toFixed(2);
+    if (autoBlurPvSt.w < 0.94) {
+      const m = 'linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%)';
+      bb.style.webkitMaskImage = m; bb.style.maskImage = m;
+    }
+  }
+
+  window.__ctsSyncAutoBlur = function() {
+    const p = ensureProOwnerDefaults();
+    const chk = document.getElementById('proAutoBlurChk'), bb = document.getElementById('blurBox');
+    if (chk) chk.checked = Boolean(p.autoBlur);
+    if (autoBlurPvTimer) { clearInterval(autoBlurPvTimer); autoBlurPvTimer = null; }
+    if (!p.autoBlur) {
+      if (bb) { bb.style.opacity = '1'; try { if (typeof window.__ctsApplyPro === 'function' && !window.__ctsInApply77) { window.__ctsInApply77 = true; window.__ctsApplyPro(); window.__ctsInApply77 = false; } } catch { window.__ctsInApply77 = false; } }
+      return;
+    }
+    runAutoBlurPreviewTick();
+    autoBlurPvTimer = setInterval(() => {
+      const vb = document.getElementById('videoBox');
+      if (vb && vb.offsetParent) runAutoBlurPreviewTick();
+    }, 240);
+  };
+
+  function bindAutoBlurUI() {
+    const chk = document.getElementById('proAutoBlurChk');
+    if (chk && !chk.dataset.ctsAbBound) {
+      chk.dataset.ctsAbBound = '1';
+      chk.addEventListener('change', () => {
+        const p = ensureProOwnerDefaults();
+        p.autoBlur = Boolean(chk.checked);
+        try { if (typeof window.__ctsSavePro === 'function') window.__ctsSavePro(); } catch {}
+        window.__ctsSyncAutoBlur();
+      });
+    }
+    const vid = document.getElementById('videoPlayer');
+    if (vid && !vid.dataset.ctsAbVidBound) {
+      vid.dataset.ctsAbVidBound = '1';
+      vid.addEventListener('seeked', () => { if (window.__ctsPro?.autoBlur) runAutoBlurPreviewTick(); });
+      vid.addEventListener('loadeddata', () => { if (window.__ctsPro?.autoBlur) runAutoBlurPreviewTick(); });
+    }
+  }
+
   function hookProSync() {
     bindLogoProUI();
+    bindAutoBlurUI();
     if (typeof window.__ctsApplyPro === 'function' && !window.__ctsApplyPro.__v77Wrapped) {
       const orig = window.__ctsApplyPro;
       window.__ctsApplyPro = function() {
         const r = orig.apply(this, arguments);
         try { window.__ctsSyncOwner(); } catch {}
         try { window.__ctsSyncLogoPro(); } catch {}
+        try { if (!window.__ctsInApply77) window.__ctsSyncAutoBlur(); } catch {}
         return r;
       };
       window.__ctsApplyPro.__v77Wrapped = true;
     }
     window.__ctsSyncOwner();
     window.__ctsSyncLogoPro();
+    window.__ctsSyncAutoBlur();
   }
 
   const _wmImg0 = document.getElementById('wmImgEl');
