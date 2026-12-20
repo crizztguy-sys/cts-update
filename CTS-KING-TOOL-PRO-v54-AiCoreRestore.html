@@ -51,15 +51,16 @@
     .wm-img-el { width: 26px; height: 26px; object-fit: contain; flex-shrink: 0; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.85)); }
     .wm-text-el { font-size: 8.5px; font-weight: 800; color: #fcd34d; text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 4px rgba(0,0,0,0.9); white-space: pre-wrap; text-align: center; line-height: 1.24; max-width: 100%; word-break: break-word; }
     .wm-div-line { display: none; width: 64%; height: 1.5px; border-radius: 2px; margin: 1px 0; background: linear-gradient(90deg, transparent, var(--cts-logo-aura,#fcd34d), transparent); opacity: 0.9; }
-    @keyframes ctsLogoSheenSweep { 0%,45% { transform: translateX(-140%) skewX(-22deg); opacity: 0; } 55% { opacity: 0.85; } 82% { transform: translateX(180%) skewX(-22deg); opacity: 0.85; } 100% { transform: translateX(180%) skewX(-22deg); opacity: 0; } }
-    @keyframes ctsLogoLuster { 0%,60%,100% { filter: drop-shadow(0 2px 4px rgba(0,0,0,0.85)) brightness(1); } 78% { filter: drop-shadow(0 0 8px rgba(255,255,255,0.65)) brightness(1.25); } }
+    @keyframes ctsLogoSheenSweep { 0%,40% { transform: translateX(-150%) skewX(-22deg); opacity: 0; } 52% { opacity: 0.92; } 80% { transform: translateX(200%) skewX(-22deg); opacity: 0.92; } 100% { transform: translateX(200%) skewX(-22deg); opacity: 0; } }
+    @keyframes ctsLogoLuster { 0%,45%,100% { filter: drop-shadow(0 2px 4px rgba(0,0,0,0.85)) brightness(1) contrast(1); } 68% { filter: drop-shadow(0 0 9px rgba(255,255,255,0.82)) drop-shadow(0 0 14px var(--cts-logo-aura,#fcd34d)) brightness(1.32) contrast(1.06); } 82% { filter: drop-shadow(0 0 5px var(--cts-logo-aura,#fcd34d)) brightness(1.12); } }
     @keyframes ctsLogoStamp { 0%,100% { opacity: 0.72; } 50% { opacity: 0.88; } }
-    #wmContainer.cts-la-shimmer { animation: ctsLogoLuster 3.2s ease-in-out infinite; }
-    #wmContainer.cts-la-glass { background: rgba(10,12,18,0.58); border: 1px solid rgba(255,255,255,0.28); border-radius: 8px; padding: 4px 8px; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); box-shadow: 0 3px 12px rgba(0,0,0,0.45); }
-    #wmContainer.cts-la-gold { background: linear-gradient(145deg, rgba(22,14,4,0.84), rgba(54,32,6,0.80)); border: 1px solid rgba(251,191,36,0.82); border-radius: 8px; padding: 4px 8px; box-shadow: 0 3px 12px rgba(0,0,0,0.52); }
-    #wmContainer.cts-la-glass::after, #wmContainer.cts-la-gold::after { content: ""; position: absolute; inset: 0; width: 45%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.34), transparent); pointer-events: none; animation: ctsLogoSheenSweep 3.4s ease-in-out infinite; }
-    #wmContainer.cts-la-divider { animation: ctsLogoLuster 3.6s ease-in-out infinite; }
-    #wmContainer.cts-la-divider .wm-div-line { display: block; }
+    #wmContainer.cts-la-shimmer { animation: ctsLogoLuster 2.6s ease-in-out infinite; }
+    #wmContainer.cts-la-glass { background: rgba(10,12,18,0.56); border: 1px solid rgba(255,255,255,0.32); border-radius: 999px; padding: 3px; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 3px 12px rgba(0,0,0,0.45); }
+    #wmContainer.cts-la-gold { background: linear-gradient(145deg, rgba(22,14,4,0.84), rgba(54,32,6,0.80)); border: 1.2px solid rgba(251,191,36,0.85); border-radius: 999px; padding: 3px; box-shadow: inset 0 1px 0 rgba(253,224,71,0.28), 0 3px 12px rgba(0,0,0,0.52); }
+    #wmContainer.cts-la-glass.cts-has-txt, #wmContainer.cts-la-gold.cts-has-txt { border-radius: 10px; padding: 4px 8px; }
+    #wmContainer.cts-la-glass::after, #wmContainer.cts-la-gold::after { content: ""; position: absolute; inset: 0; width: 45%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.38), transparent); pointer-events: none; animation: ctsLogoSheenSweep 2.8s ease-in-out infinite; }
+    #wmContainer.cts-la-divider { animation: ctsLogoLuster 3.2s ease-in-out infinite; }
+    #wmContainer.cts-la-divider.cts-has-txt .wm-div-line { display: block; }
     #wmContainer.cts-la-stamp { animation: ctsLogoStamp 4.2s ease-in-out infinite; }
     .blur-box { position: absolute; left: 6%; right: 6%; bottom: 10%; height: 28px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); background: rgba(20,6,10,0.35); border: 1px dashed rgba(239,68,68,0.65); border-radius: 4px; display: none; pointer-events: none; z-index: 2; }
     .blur-box.on { display: block; }
@@ -13954,15 +13955,15 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         const lKey = cw + '|' + ch + '|' + lPx + '|' + wmTxt + '|' + lFont + '|' + lColor + '|' + lTxtSc + '|' + lAnim + '|' + (logoBmp ? (logoBmp.width + 'x' + logoBmp.height) : '0');
         if (logoBadgeCache.key !== lKey) {
           const lc = logoBadgeCache.canvas || new OffscreenCanvas(10, 10), lctx = lc.getContext('2d');
-          const ws = Math.max(11, Math.round(cw * 0.025 * (pro.logoScale || 1) * lTxtSc));
+          const ws = Math.max(11, Math.round(cw * 0.024 * (pro.logoScale || 1) * lTxtSc));
           const fStr = '800 ' + ws + 'px "' + lFont + '", "Kantumruy Pro", "Noto Sans Khmer", sans-serif';
           lctx.font = fStr;
           const maxTxtW = Math.min(cw * 0.54, Math.max(lPx * 2.6, cw * 0.28));
           const lLines = wmTxt ? wrapLines(lctx, wmTxt, maxTxtW, cfg.tgtLoc || 'km').slice(0, 3) : [];
           const maxLineW = lLines.length ? Math.ceil(Math.max(...lLines.map(l => lctx.measureText(l).width), 10)) : 0;
           const isCard = (lAnim === 'cinema-glass' || lAnim === 'gold-foil');
-          const padX = isCard ? Math.max(14, Math.round(cw * 0.022)) : Math.max(8, Math.round(cw * 0.012));
-          const padY = isCard ? Math.max(10, Math.round(cw * 0.016)) : Math.max(6, Math.round(cw * 0.010));
+          const padX = isCard ? (lLines.length ? Math.max(12, Math.round(cw * 0.018)) : Math.max(5, Math.round(cw * 0.008))) : Math.max(8, Math.round(cw * 0.012));
+          const padY = isCard ? (lLines.length ? Math.max(9, Math.round(cw * 0.014)) : Math.max(5, Math.round(cw * 0.008))) : Math.max(6, Math.round(cw * 0.010));
           const hasDiv = (lAnim === 'cinema-divider' && logoBmp && lLines.length);
           const gapY = (logoBmp && lLines.length) ? Math.max(hasDiv ? 8 : 4, Math.round(ws * (hasDiv ? 0.55 : 0.32))) : 0;
           const lh = Math.round(ws * 1.24);
@@ -14002,7 +14003,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         ctx.save();
         ctx.beginPath(); ctx.rect(0, 0, cw, ch); ctx.clip();
         if (lAnim === 'cinema-glass' || lAnim === 'gold-foil') {
-          const rad = Math.max(10, Math.round(cw * 0.018));
+          const rad = (wmTxt && wmTxt.length > 0) ? Math.max(10, Math.round(cw * 0.016)) : Math.round(Math.min(bw, bh) / 2);
           ctx.save();
           if (lAnim === 'gold-foil') {
             const gg = ctx.createLinearGradient(drawX, drawY, drawX + bw, drawY + bh);
@@ -28943,18 +28944,21 @@ window.__cts76PresetMgr = { openPresetModal, openBatchPresetPickerModal, preview
       const vbW = vb?.clientWidth || 320, vbH = vb?.clientHeight || 480;
       const sc = Math.max(0.4, Number(p.logoScale) || 1);
       // Scale without multiplying by logoScale (since #wmContainer already applies transform: scale(logoScale)!)
-      const ws = Math.max(5, Math.round(vbW * 0.025 * Number(p.logoTextSize || 1)));
+      const ws = Math.max(5, Math.round(vbW * 0.024 * Number(p.logoTextSize || 1)));
       wt.style.fontFamily = '"' + p.logoFont + '", "Kantumruy Pro", "Noto Sans Khmer", sans-serif';
       wt.style.color = p.logoColor;
       wt.style.fontSize = ws + 'px';
       const txtVal = (gE('wmInput')?.value ?? wt.textContent ?? '').trim();
-      wt.style.display = txtVal ? 'block' : 'none';
+      const hasTxt = Boolean(txtVal);
+      wt.style.display = hasTxt ? 'block' : 'none';
+      dl.style.display = (curAnim === 'cinema-divider' && hasTxt) ? 'block' : 'none';
       if (wi && wi.style.display !== 'none') {
         const lPx = Math.max(8, Math.round((parseInt(gE('logoSizeRange')?.value || '26', 10) / 26) * vbW * 0.105));
         wi.style.width = lPx + 'px'; wi.style.height = lPx + 'px';
       }
       wc.style.maxWidth = Math.max(44, Math.round((vbW * 0.56) / sc)) + 'px';
       wc.style.setProperty('--cts-logo-aura', p.logoColor);
+      wc.classList.toggle('cts-has-txt', hasTxt);
       wc.classList.remove('cts-la-shimmer','cts-la-glass','cts-la-gold','cts-la-divider','cts-la-stamp');
       if (curAnim === 'shimmer-sweep') wc.classList.add('cts-la-shimmer');
       else if (curAnim === 'cinema-glass') wc.classList.add('cts-la-glass');
