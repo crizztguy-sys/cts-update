@@ -47,19 +47,20 @@
     #videoPlayer { width: 100%; height: 100%; object-fit: cover; display: none; }
     #bgImagePreview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; opacity: 0.72; }
     .demo-cover { text-align: center; padding: 10px 8px 46px; color: var(--muted); font-size: 10.5px; display: flex; flex-direction: column; align-items: center; gap: 5px; z-index: 5; cursor: pointer; }
-    .wm-container { position: absolute; top: 6px; left: 6px; right: auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; pointer-events: none; z-index: 3; max-width: 68%; overflow: visible; }
+    .wm-container { position: absolute; top: 6px; left: 6px; right: auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; pointer-events: none; z-index: 3; box-sizing: border-box; overflow: hidden; }
     .wm-img-el { width: 26px; height: 26px; object-fit: contain; flex-shrink: 0; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.85)); }
     .wm-text-el { font-size: 8.5px; font-weight: 800; color: #fcd34d; text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 4px rgba(0,0,0,0.9); white-space: pre-wrap; text-align: center; line-height: 1.24; max-width: 100%; word-break: break-word; }
-    @keyframes ctsLogoShimmerAnim { 0%,70%,100% { filter: drop-shadow(0 2px 4px rgba(0,0,0,0.85)) brightness(1); } 82% { filter: drop-shadow(0 0 10px rgba(255,255,255,0.92)) brightness(1.42); } 90% { filter: drop-shadow(0 0 6px rgba(253,224,71,0.75)) brightness(1.18); } }
-    @keyframes ctsLogoPulseAnim { 0%,100% { scale: 0.96; } 50% { scale: 1.06; } }
-    @keyframes ctsLogoAuraAnim { 0%,100% { filter: drop-shadow(0 0 4px var(--cts-logo-aura,#fcd34d)); } 50% { filter: drop-shadow(0 0 14px var(--cts-logo-aura,#fcd34d)) brightness(1.15); } }
-    @keyframes ctsLogoHoverAnim { 0%,100% { translate: 0px 0px; } 50% { translate: 0px -4px; } }
-    @keyframes ctsLogoSpinAnim { 0%,100% { scale: 1 1; filter: brightness(1); } 50% { scale: 0.86 1; filter: brightness(1.28) drop-shadow(0 0 8px rgba(255,255,255,0.65)); } }
-    #wmContainer.cts-la-shimmer { animation: ctsLogoShimmerAnim 2.8s ease-in-out infinite; }
-    #wmContainer.cts-la-pulse { animation: ctsLogoPulseAnim 2.2s ease-in-out infinite; }
-    #wmContainer.cts-la-aura { animation: ctsLogoAuraAnim 2.4s ease-in-out infinite; }
-    #wmContainer.cts-la-hover { animation: ctsLogoHoverAnim 2.8s ease-in-out infinite; }
-    #wmContainer.cts-la-spin { animation: ctsLogoSpinAnim 2.5s ease-in-out infinite; }
+    .wm-div-line { display: none; width: 64%; height: 1.5px; border-radius: 2px; margin: 1px 0; background: linear-gradient(90deg, transparent, var(--cts-logo-aura,#fcd34d), transparent); opacity: 0.9; }
+    @keyframes ctsLogoSheenSweep { 0%,45% { transform: translateX(-140%) skewX(-22deg); opacity: 0; } 55% { opacity: 0.85; } 82% { transform: translateX(180%) skewX(-22deg); opacity: 0.85; } 100% { transform: translateX(180%) skewX(-22deg); opacity: 0; } }
+    @keyframes ctsLogoLuster { 0%,60%,100% { filter: drop-shadow(0 2px 4px rgba(0,0,0,0.85)) brightness(1); } 78% { filter: drop-shadow(0 0 8px rgba(255,255,255,0.65)) brightness(1.25); } }
+    @keyframes ctsLogoStamp { 0%,100% { opacity: 0.72; } 50% { opacity: 0.88; } }
+    #wmContainer.cts-la-shimmer { animation: ctsLogoLuster 3.2s ease-in-out infinite; }
+    #wmContainer.cts-la-glass { background: rgba(10,12,18,0.58); border: 1px solid rgba(255,255,255,0.28); border-radius: 8px; padding: 4px 8px; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); box-shadow: 0 3px 12px rgba(0,0,0,0.45); }
+    #wmContainer.cts-la-gold { background: linear-gradient(145deg, rgba(22,14,4,0.84), rgba(54,32,6,0.80)); border: 1px solid rgba(251,191,36,0.82); border-radius: 8px; padding: 4px 8px; box-shadow: 0 3px 12px rgba(0,0,0,0.52); }
+    #wmContainer.cts-la-glass::after, #wmContainer.cts-la-gold::after { content: ""; position: absolute; inset: 0; width: 45%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.34), transparent); pointer-events: none; animation: ctsLogoSheenSweep 3.4s ease-in-out infinite; }
+    #wmContainer.cts-la-divider { animation: ctsLogoLuster 3.6s ease-in-out infinite; }
+    #wmContainer.cts-la-divider .wm-div-line { display: block; }
+    #wmContainer.cts-la-stamp { animation: ctsLogoStamp 4.2s ease-in-out infinite; }
     .blur-box { position: absolute; left: 6%; right: 6%; bottom: 10%; height: 28px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); background: rgba(20,6,10,0.35); border: 1px dashed rgba(239,68,68,0.65); border-radius: 4px; display: none; pointer-events: none; z-index: 2; }
     .blur-box.on { display: block; }
     .sub-overlay { position: absolute; left: 5%; right: 5%; bottom: 8%; text-align: center; pointer-events: none; z-index: 6; }
@@ -526,11 +527,11 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
             <div style="font-size:10.5px;color:#cbd5e1;margin-bottom:2px;">✨ Effect Logo & អក្សរ (5 ម៉ូដ)</div>
             <select id="proLogoAnimSel" style="width:100%;padding:5px;border-radius:7px;background:#0f172a;color:#a7f3d0;border:1px solid rgba(255,255,255,0.2);font-size:11px;">
               <option value="static">📍 នៅមួយកន្លែង (Static)</option>
-              <option value="shimmer-sweep">✨ Effect ពន្លឺរត់កាត់ (Shimmer)</option>
-              <option value="pulse-breath">💎 ដកដង្ហើមប្រណីត (Pulse)</option>
-              <option value="neon-aura">🌟 ពន្លឺ Aura ភ្លឺរលោង</option>
-              <option value="gentle-hover">🪽 អណ្តែតស្រាលៗនៅកន្លែង</option>
-              <option value="spin-shine">🪙 រំញោច 3D + ពន្លឺ</option>
+              <option value="shimmer-sweep">✨ 1. Luxury Light Sweep (ពន្លឺរត់កាត់)</option>
+              <option value="cinema-glass">🎬 2. Cinema Glass Badge (កញ្ចក់ប្រណីត)</option>
+              <option value="gold-foil">🏆 3. Gold Foil Plate (ផ្លាកមាសរលោង)</option>
+              <option value="cinema-divider">🎞️ 4. Cinema Gold Divider (បន្ទាត់មាស)</option>
+              <option value="broadcast-stamp">📺 5. Broadcast TV Stamp (ត្រាទូរទស្សន៍)</option>
             </select>
           </div>
         </div>
@@ -13950,33 +13951,43 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         const lColor = pro.logoColor || '#fcd34d';
         const lTxtSc = Math.max(0.6, Math.min(1.8, Number(pro.logoTextSize) || 1));
         const lAnim = pro.logoAnim || 'static';
-        const lKey = cw + '|' + ch + '|' + lPx + '|' + wmTxt + '|' + lFont + '|' + lColor + '|' + lTxtSc + '|' + (logoBmp ? (logoBmp.width + 'x' + logoBmp.height) : '0');
+        const lKey = cw + '|' + ch + '|' + lPx + '|' + wmTxt + '|' + lFont + '|' + lColor + '|' + lTxtSc + '|' + lAnim + '|' + (logoBmp ? (logoBmp.width + 'x' + logoBmp.height) : '0');
         if (logoBadgeCache.key !== lKey) {
           const lc = logoBadgeCache.canvas || new OffscreenCanvas(10, 10), lctx = lc.getContext('2d');
-          const ws = Math.max(12, Math.round(cw * 0.028 * (pro.logoScale || 1) * lTxtSc));
+          const ws = Math.max(11, Math.round(cw * 0.025 * (pro.logoScale || 1) * lTxtSc));
           const fStr = '800 ' + ws + 'px "' + lFont + '", "Kantumruy Pro", "Noto Sans Khmer", sans-serif';
           lctx.font = fStr;
-          const maxTxtW = Math.min(cw * 0.56, Math.max(lPx * 2.8, cw * 0.28));
+          const maxTxtW = Math.min(cw * 0.54, Math.max(lPx * 2.6, cw * 0.28));
           const lLines = wmTxt ? wrapLines(lctx, wmTxt, maxTxtW, cfg.tgtLoc || 'km').slice(0, 3) : [];
           const maxLineW = lLines.length ? Math.ceil(Math.max(...lLines.map(l => lctx.measureText(l).width), 10)) : 0;
-          const padG = Math.max(8, Math.round(cw * 0.014));
-          const gapY = (logoBmp && lLines.length) ? Math.max(4, Math.round(ws * 0.35)) : 0;
-          const lh = Math.round(ws * 1.26);
-          const bw = Math.max(logoBmp ? lPx : 0, maxLineW) + padG * 2;
-          const bh = (logoBmp ? lPx : 0) + gapY + (lLines.length ? lLines.length * lh : 0) + padG * 2;
+          const isCard = (lAnim === 'cinema-glass' || lAnim === 'gold-foil');
+          const padX = isCard ? Math.max(14, Math.round(cw * 0.022)) : Math.max(8, Math.round(cw * 0.012));
+          const padY = isCard ? Math.max(10, Math.round(cw * 0.016)) : Math.max(6, Math.round(cw * 0.010));
+          const hasDiv = (lAnim === 'cinema-divider' && logoBmp && lLines.length);
+          const gapY = (logoBmp && lLines.length) ? Math.max(hasDiv ? 8 : 4, Math.round(ws * (hasDiv ? 0.55 : 0.32))) : 0;
+          const lh = Math.round(ws * 1.24);
+          const bw = Math.max(logoBmp ? lPx : 0, maxLineW) + padX * 2;
+          const bh = (logoBmp ? lPx : 0) + gapY + (lLines.length ? lLines.length * lh : 0) + padY * 2;
           lc.width = Math.max(8, bw); lc.height = Math.max(8, bh);
           if (logoBmp) {
             lctx.save();
             lctx.shadowColor = 'rgba(0,0,0,0.75)'; lctx.shadowBlur = Math.max(4, Math.round(lPx * 0.12)); lctx.shadowOffsetY = 2;
-            lctx.drawImage(logoBmp, Math.round((bw - lPx) / 2), padG, lPx, lPx);
+            lctx.drawImage(logoBmp, Math.round((bw - lPx) / 2), padY, lPx, lPx);
             lctx.restore();
+          }
+          if (hasDiv) {
+            const dw = Math.max(lPx * 0.9, Math.min(bw - padX * 1.6, maxLineW * 0.85));
+            const dy = padY + lPx + Math.round(gapY * 0.5);
+            const dg = lctx.createLinearGradient(bw / 2 - dw / 2, dy, bw / 2 + dw / 2, dy);
+            dg.addColorStop(0, 'rgba(255,255,255,0)'); dg.addColorStop(0.5, lColor); dg.addColorStop(1, 'rgba(255,255,255,0)');
+            lctx.fillStyle = dg; lctx.fillRect(Math.round(bw / 2 - dw / 2), dy, Math.round(dw), Math.max(2, Math.round(cw * 0.003)));
           }
           if (lLines.length) {
             lctx.font = fStr; lctx.textAlign = 'center'; lctx.textBaseline = 'middle';
-            const txtStartY = padG + (logoBmp ? (lPx + gapY) : 0);
+            const txtStartY = padY + (logoBmp ? (lPx + gapY) : 0);
             lLines.forEach((l, li) => {
               const tx = bw / 2, ty = txtStartY + lh * (li + 0.5);
-              lctx.lineJoin = 'round'; lctx.lineWidth = Math.max(3, ws * 0.16); lctx.strokeStyle = 'rgba(0,0,0,0.92)';
+              lctx.lineJoin = 'round'; lctx.lineWidth = Math.max(2.5, ws * 0.15); lctx.strokeStyle = 'rgba(0,0,0,0.9)';
               lctx.strokeText(l, tx, ty, maxTxtW);
               lctx.fillStyle = lColor; lctx.fillText(l, tx, ty, maxTxtW);
             });
@@ -13990,46 +14001,51 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         let drawY = Math.max(minY, Math.min(maxY, Math.round((pro.logoY / 100) * ch)));
         ctx.save();
         ctx.beginPath(); ctx.rect(0, 0, cw, ch); ctx.clip();
-        if (lAnim === 'shimmer-sweep') {
+        if (lAnim === 'cinema-glass' || lAnim === 'gold-foil') {
+          const rad = Math.max(10, Math.round(cw * 0.018));
+          ctx.save();
+          if (lAnim === 'gold-foil') {
+            const gg = ctx.createLinearGradient(drawX, drawY, drawX + bw, drawY + bh);
+            gg.addColorStop(0, 'rgba(22,14,4,0.84)'); gg.addColorStop(1, 'rgba(54,32,6,0.80)');
+            ctx.fillStyle = gg; ctx.strokeStyle = 'rgba(251,191,36,0.84)';
+          } else {
+            ctx.fillStyle = 'rgba(10,12,18,0.58)'; ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+          }
+          ctx.lineWidth = Math.max(1.5, cw * 0.0022);
+          ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(drawX, drawY, bw, bh, rad); else ctx.rect(drawX, drawY, bw, bh);
+          ctx.fill(); ctx.stroke();
+          ctx.clip();
+          const cyc = (tSec % 3.4) / 3.4;
+          if (cyc > 0.45) {
+            const p = (cyc - 0.45) / 0.55;
+            const sx = drawX - bw * 0.5 + p * (bw * 2.0), sw = Math.max(20, bw * 0.35);
+            const sg = ctx.createLinearGradient(sx, drawY, sx + sw, drawY + bh * 0.7);
+            sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.24)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = sg; ctx.fillRect(drawX, drawY, bw, bh);
+          }
+          ctx.restore();
+          ctx.drawImage(logoBadgeCache.canvas, drawX, drawY);
+        } else if (lAnim === 'shimmer-sweep' || lAnim === 'cinema-divider') {
           if (!logoFxCvs) logoFxCvs = new OffscreenCanvas(bw, bh);
           if (logoFxCvs.width !== bw || logoFxCvs.height !== bh) { logoFxCvs.width = bw; logoFxCvs.height = bh; }
           const fx = logoFxCvs.getContext('2d');
           fx.clearRect(0, 0, bw, bh);
           fx.globalCompositeOperation = 'source-over';
           fx.drawImage(logoBadgeCache.canvas, 0, 0);
-          const cyc = (tSec % 2.8) / 2.8;
-          if (cyc > 0.45) {
-            const p = (cyc - 0.45) / 0.55;
-            const sx = -bw * 0.5 + p * (bw * 2.0);
-            const sw = Math.max(18, bw * 0.36);
+          const cyc = (tSec % 3.2) / 3.2;
+          if (cyc > 0.48) {
+            const p = (cyc - 0.48) / 0.52;
+            const sx = -bw * 0.5 + p * (bw * 2.0), sw = Math.max(18, bw * 0.34);
             const sg = fx.createLinearGradient(sx, 0, sx + sw, bh * 0.7);
-            sg.addColorStop(0, 'rgba(255,255,255,0)');
-            sg.addColorStop(0.5, 'rgba(255,255,255,0.72)');
-            sg.addColorStop(1, 'rgba(255,255,255,0)');
+            sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.68)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
             fx.globalCompositeOperation = 'source-atop';
             fx.fillStyle = sg; fx.fillRect(0, 0, bw, bh);
             fx.globalCompositeOperation = 'source-over';
           }
           ctx.drawImage(logoFxCvs, drawX, drawY);
-        } else if (lAnim === 'pulse-breath') {
-          const sc = 0.96 + 0.09 * (0.5 + 0.5 * Math.sin(tSec * 2.8));
-          const cx0 = drawX + bw / 2, cy0 = drawY + bh / 2;
-          ctx.translate(cx0, cy0); ctx.scale(sc, sc);
-          ctx.drawImage(logoBadgeCache.canvas, -bw / 2, -bh / 2);
-        } else if (lAnim === 'neon-aura') {
-          const glow = 6 + 14 * (0.5 + 0.5 * Math.sin(tSec * 2.6));
-          ctx.shadowColor = lColor; ctx.shadowBlur = glow;
+        } else if (lAnim === 'broadcast-stamp') {
+          ctx.globalAlpha = 0.74 + 0.14 * (0.5 + 0.5 * Math.sin(tSec * 1.4));
           ctx.drawImage(logoBadgeCache.canvas, drawX, drawY);
-          ctx.shadowBlur = 0;
-          ctx.drawImage(logoBadgeCache.canvas, drawX, drawY);
-        } else if (lAnim === 'gentle-hover') {
-          const oy = Math.sin(tSec * 2.2) * Math.max(2, ch * 0.004);
-          ctx.drawImage(logoBadgeCache.canvas, drawX, Math.max(minY, Math.min(maxY, Math.round(drawY + oy))));
-        } else if (lAnim === 'spin-shine') {
-          const sx = 0.88 + 0.12 * Math.cos(tSec * 2.5);
-          const cx0 = drawX + bw / 2, cy0 = drawY + bh / 2;
-          ctx.translate(cx0, cy0); ctx.scale(sx, 1);
-          ctx.drawImage(logoBadgeCache.canvas, -bw / 2, -bh / 2);
         } else {
           ctx.drawImage(logoBadgeCache.canvas, drawX, drawY);
         }
@@ -28908,32 +28924,50 @@ window.__cts76PresetMgr = { openPresetModal, openBatchPresetPickerModal, preview
     if (!p.logoColor) p.logoColor = '#fcd34d';
     if (!p.logoTextSize) p.logoTextSize = 1.0;
     if (!p.logoAnim) p.logoAnim = 'static';
+    const validAnims = ['static','shimmer-sweep','cinema-glass','gold-foil','cinema-divider','broadcast-stamp'];
+    const curAnim = validAnims.includes(p.logoAnim) ? p.logoAnim : 'shimmer-sweep';
     const gE = id => document.getElementById(id);
     if (gE('proLogoFontSel')) gE('proLogoFontSel').value = p.logoFont;
     if (gE('proLogoColorInp')) gE('proLogoColorInp').value = p.logoColor;
     if (gE('proLogoTxtSzRng')) { gE('proLogoTxtSzRng').value = p.logoTextSize; if (gE('proLogoTxtSzVal')) gE('proLogoTxtSzVal').textContent = Number(p.logoTextSize).toFixed(1) + 'x'; }
-    if (gE('proLogoAnimSel')) gE('proLogoAnimSel').value = p.logoAnim;
+    if (gE('proLogoAnimSel')) gE('proLogoAnimSel').value = curAnim;
 
     const wc = gE('wmContainer'), wt = gE('wmTextEl'), wi = gE('wmImgEl'), vb = gE('videoBox');
     if (wc && wt) {
-      const vbW = vb?.clientWidth || 320;
-      const ws = Math.max(5, Math.round(vbW * 0.028 * (Number(p.logoScale) || 1) * Number(p.logoTextSize || 1)));
+      let dl = gE('wmDividerLine');
+      if (!dl) {
+        dl = document.createElement('div');
+        dl.id = 'wmDividerLine'; dl.className = 'wm-div-line';
+        wc.insertBefore(dl, wt);
+      }
+      const vbW = vb?.clientWidth || 320, vbH = vb?.clientHeight || 480;
+      const sc = Math.max(0.4, Number(p.logoScale) || 1);
+      // Scale without multiplying by logoScale (since #wmContainer already applies transform: scale(logoScale)!)
+      const ws = Math.max(5, Math.round(vbW * 0.025 * Number(p.logoTextSize || 1)));
       wt.style.fontFamily = '"' + p.logoFont + '", "Kantumruy Pro", "Noto Sans Khmer", sans-serif';
       wt.style.color = p.logoColor;
       wt.style.fontSize = ws + 'px';
       const txtVal = (gE('wmInput')?.value ?? wt.textContent ?? '').trim();
       wt.style.display = txtVal ? 'block' : 'none';
       if (wi && wi.style.display !== 'none') {
-        const lPx = Math.max(10, Math.round((parseInt(gE('logoSizeRange')?.value || '26', 10) / 26) * vbW * 0.105));
+        const lPx = Math.max(8, Math.round((parseInt(gE('logoSizeRange')?.value || '26', 10) / 26) * vbW * 0.105));
         wi.style.width = lPx + 'px'; wi.style.height = lPx + 'px';
       }
+      wc.style.maxWidth = Math.max(44, Math.round((vbW * 0.56) / sc)) + 'px';
       wc.style.setProperty('--cts-logo-aura', p.logoColor);
-      wc.classList.remove('cts-la-shimmer','cts-la-pulse','cts-la-aura','cts-la-hover','cts-la-spin');
-      if (p.logoAnim === 'shimmer-sweep') wc.classList.add('cts-la-shimmer');
-      else if (p.logoAnim === 'pulse-breath') wc.classList.add('cts-la-pulse');
-      else if (p.logoAnim === 'neon-aura') wc.classList.add('cts-la-aura');
-      else if (p.logoAnim === 'gentle-hover') wc.classList.add('cts-la-hover');
-      else if (p.logoAnim === 'spin-shine') wc.classList.add('cts-la-spin');
+      wc.classList.remove('cts-la-shimmer','cts-la-glass','cts-la-gold','cts-la-divider','cts-la-stamp');
+      if (curAnim === 'shimmer-sweep') wc.classList.add('cts-la-shimmer');
+      else if (curAnim === 'cinema-glass') wc.classList.add('cts-la-glass');
+      else if (curAnim === 'gold-foil') wc.classList.add('cts-la-gold');
+      else if (curAnim === 'cinema-divider') wc.classList.add('cts-la-divider');
+      else if (curAnim === 'broadcast-stamp') wc.classList.add('cts-la-stamp');
+
+      // Clamp visually inside #videoBox without altering saved Preset logoX/logoY
+      const curW = (wc.offsetWidth || 40) * sc, curH = (wc.offsetHeight || 20) * sc;
+      const rawL = ((p.logoX ?? 4) / 100) * vbW, rawT = ((p.logoY ?? 4) / 100) * vbH;
+      const clL = Math.max(3, Math.min(Math.max(3, vbW - curW - 3), rawL));
+      const clT = Math.max(3, Math.min(Math.max(3, vbH - curH - 3), rawT));
+      wc.style.left = clL + 'px'; wc.style.top = clT + 'px';
     }
   };
 
