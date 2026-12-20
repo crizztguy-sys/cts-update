@@ -14518,7 +14518,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
 
       const decCfg = { codec: vTrack.codec, codedWidth: vTrack.video?.width || vTrack.track_width, codedHeight: vTrack.video?.height || vTrack.track_height, hardwareAcceleration: 'no-preference' };
       if (desc) decCfg.description = desc;
-      if (pro?._softDec) {
+      if (pro?._softDec || renderDur > 180) {
         try {
           const swDec = Object.assign({}, decCfg, { hardwareAcceleration: 'prefer-software' });
           if ((await VideoDecoder.isConfigSupported(swDec))?.supported) decCfg.hardwareAcceleration = 'prefer-software';
@@ -14534,7 +14534,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       const loopCount = (renderDur > srcDur + 2.5) ? Math.ceil(renderDur / srcDur) : 1;
 
       let currentPart = 0, partStart = 0, partEnd = Math.min(renderDur, partLen);
-      let target = null, muxer = null, videoEncoder = null, audioEncoder = null, vErr = null, aErr = null;
+      let target = null, muxer = null, videoEncoder = null, audioEncoder = null, vErr = null, aErr = null, mkVideoEnc = null, vHealCount = 0, forceNextKey = false;
       let opfsA = null, opfsF = null;
       const expRunId = Date.now();
       try {
@@ -14564,9 +14564,14 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         if (!opfsA) { target = new Mp4Muxer.ArrayBufferTarget(); if (pi === 0 && splitMins === 0 && renderDur > 900) { partLen = 900; numParts = Math.max(1, Math.ceil(renderDur / 900)); partEnd = Math.min(renderDur, 900); } }
         const opts = { target, video: { codec: 'avc', width: w, height: h }, fastStart: false, firstTimestampBehavior: 'offset' };
         if (aacCfg) opts.audio = { codec: 'aac', numberOfChannels: aacCfg.numberOfChannels, sampleRate: aacCfg.sampleRate };
-        muxer = new Mp4Muxer.Muxer(opts); vErr = null; aErr = null;
-        videoEncoder = new VideoEncoder({ output: (c, m) => { lastCodecProgAt = performance.now(); muxer.addVideoChunk(c, m); }, error: e => { vErr = e; } });
-        videoEncoder.configure(vConfig);
+        muxer = new Mp4Muxer.Muxer(opts); vErr = null; aErr = null; forceNextKey = false;
+        mkVideoEnc = () => {
+          vErr = null;
+          const ve = new VideoEncoder({ output: (c, m) => { lastCodecProgAt = performance.now(); muxer.addVideoChunk(c, m); }, error: e => { vErr = e; } });
+          ve.configure(vConfig);
+          return ve;
+        };
+        videoEncoder = mkVideoEnc();
         audioEncoder = null;
       };
 
@@ -14744,16 +14749,37 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         lastRenderedTSec = tSec;
 
         let _w3 = 0;
-        while (videoEncoder.encodeQueueSize >= 3 && !aborted && !vErr) {
-          if (performance.now() - lastCodecProgAt > 60000) { vErr = new Error('Encoder stalled at ' + Math.round(lastRenderedTSec) + 's'); break; }
+        while (videoEncoder && videoEncoder.encodeQueueSize >= 3 && !aborted && !vErr) {
+          if (performance.now() - lastCodecProgAt > 25000) {
+            if (vHealCount < 4 && typeof mkVideoEnc === 'function') {
+              vHealCount++;
+              try { if (videoEncoder.state !== 'closed') videoEncoder.close(); } catch {}
+              await new Promise(r => setTimeout(r, 180));
+              if (aborted) break;
+              videoEncoder = mkVideoEnc();
+              forceNextKey = true;
+              lastCodecProgAt = performance.now();
+              break;
+            }
+            vErr = new Error('Encoder stalled at ' + Math.round(lastRenderedTSec) + 's'); break;
+          }
           await coolYield(_w3++);
         }
         if (aborted || vErr) break;
+        if (videoEncoder && videoEncoder.state !== 'configured' && vHealCount < 4 && typeof mkVideoEnc === 'function') {
+          vHealCount++;
+          try { if (videoEncoder.state !== 'closed') videoEncoder.close(); } catch {}
+          await new Promise(r => setTimeout(r, 180));
+          if (!aborted) { videoEncoder = mkVideoEnc(); forceNextKey = true; }
+        }
+        if (aborted || vErr || !videoEncoder || videoEncoder.state !== 'configured') break;
         if (partBaseTsUs === null) partBaseTsUs = rawUs;
         const minStepUs=Math.round(frameDurUs*0.72); const ts=prevTs<0?0:Math.max(prevTs+minStepUs,Math.round(rawUs-partBaseTsUs));
         prevTs = ts;
+        const isKf = forceNextKey || (encodedInPart % (Math.round(outFps) * 2) === 0);
+        forceNextKey = false;
         const vf = new VideoFrame(canvas, { timestamp: ts, duration: frameDurUs });
-        try { videoEncoder.encode(vf, { keyFrame: encodedInPart % (Math.round(outFps) * 2) === 0 }); } finally { vf.close(); }
+        try { videoEncoder.encode(vf, { keyFrame: isKf }); } finally { vf.close(); }
         lastCodecProgAt = performance.now();
         encodedInPart++; totalEncoded++;
 
