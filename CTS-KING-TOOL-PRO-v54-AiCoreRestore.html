@@ -47,21 +47,11 @@
     #videoPlayer { width: 100%; height: 100%; object-fit: cover; display: none; }
     #bgImagePreview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; opacity: 0.72; }
     .demo-cover { text-align: center; padding: 10px 8px 46px; color: var(--muted); font-size: 10.5px; display: flex; flex-direction: column; align-items: center; gap: 5px; z-index: 5; cursor: pointer; }
-    .wm-container { position: absolute; top: 6px; left: 6px; right: auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; pointer-events: none; z-index: 3; box-sizing: border-box; overflow: hidden; }
+    .wm-container { position: absolute; top: 6px; left: 6px; right: auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; pointer-events: none; z-index: 3; box-sizing: border-box; }
     .wm-img-el { width: 26px; height: 26px; object-fit: contain; flex-shrink: 0; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.85)); }
-    .wm-text-el { font-size: 8.5px; font-weight: 800; color: #fcd34d; text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 4px rgba(0,0,0,0.9); white-space: pre-wrap; text-align: center; line-height: 1.24; max-width: 100%; word-break: break-word; }
-    .wm-div-line { display: none; width: 64%; height: 1.5px; border-radius: 2px; margin: 1px 0; background: linear-gradient(90deg, transparent, var(--cts-logo-aura,#fcd34d), transparent); opacity: 0.9; }
-    @keyframes ctsLogoSheenSweep { 0%,40% { transform: translateX(-150%) skewX(-22deg); opacity: 0; } 52% { opacity: 0.92; } 80% { transform: translateX(200%) skewX(-22deg); opacity: 0.92; } 100% { transform: translateX(200%) skewX(-22deg); opacity: 0; } }
-    @keyframes ctsLogoLuster { 0%,45%,100% { filter: drop-shadow(0 2px 4px rgba(0,0,0,0.85)) brightness(1) contrast(1); } 68% { filter: drop-shadow(0 0 9px rgba(255,255,255,0.82)) drop-shadow(0 0 14px var(--cts-logo-aura,#fcd34d)) brightness(1.32) contrast(1.06); } 82% { filter: drop-shadow(0 0 5px var(--cts-logo-aura,#fcd34d)) brightness(1.12); } }
-    @keyframes ctsLogoStamp { 0%,100% { opacity: 0.72; } 50% { opacity: 0.88; } }
-    #wmContainer.cts-la-shimmer { animation: ctsLogoLuster 2.6s ease-in-out infinite; }
-    #wmContainer.cts-la-glass { background: rgba(10,12,18,0.56); border: 1px solid rgba(255,255,255,0.32); border-radius: 999px; padding: 3px; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 3px 12px rgba(0,0,0,0.45); }
-    #wmContainer.cts-la-gold { background: linear-gradient(145deg, rgba(22,14,4,0.84), rgba(54,32,6,0.80)); border: 1.2px solid rgba(251,191,36,0.85); border-radius: 999px; padding: 3px; box-shadow: inset 0 1px 0 rgba(253,224,71,0.28), 0 3px 12px rgba(0,0,0,0.52); }
-    #wmContainer.cts-la-glass.cts-has-txt, #wmContainer.cts-la-gold.cts-has-txt { border-radius: 10px; padding: 4px 8px; }
-    #wmContainer.cts-la-glass::after, #wmContainer.cts-la-gold::after { content: ""; position: absolute; inset: 0; width: 45%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.38), transparent); pointer-events: none; animation: ctsLogoSheenSweep 2.8s ease-in-out infinite; }
-    #wmContainer.cts-la-divider { animation: ctsLogoLuster 3.2s ease-in-out infinite; }
-    #wmContainer.cts-la-divider.cts-has-txt .wm-div-line { display: block; }
-    #wmContainer.cts-la-stamp { animation: ctsLogoStamp 4.2s ease-in-out infinite; }
+    .wm-text-el { font-size: 8.5px; font-weight: 800; color: #fcd34d; text-shadow: 0 1px 4px #000; white-space: pre-wrap; text-align: center; line-height: 1.24; }
+    #wmContainer.cts-cvs-mode #wmImgEl, #wmContainer.cts-cvs-mode #wmTextEl, #wmContainer.cts-cvs-mode #wmDividerLine { display: none !important; }
+    #wmPreviewCanvas { display: block; pointer-events: none; }
     .blur-box { position: absolute; left: 6%; right: 6%; bottom: 10%; height: 28px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); background: rgba(20,6,10,0.35); border: 1px dashed rgba(239,68,68,0.65); border-radius: 4px; display: none; pointer-events: none; z-index: 2; }
     .blur-box.on { display: block; }
     .sub-overlay { position: absolute; left: 5%; right: 5%; bottom: 8%; text-align: center; pointer-events: none; z-index: 6; }
@@ -528,11 +518,11 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
             <div style="font-size:10.5px;color:#cbd5e1;margin-bottom:2px;">✨ Effect Logo & អក្សរ (5 ម៉ូដ)</div>
             <select id="proLogoAnimSel" style="width:100%;padding:5px;border-radius:7px;background:#0f172a;color:#a7f3d0;border:1px solid rgba(255,255,255,0.2);font-size:11px;">
               <option value="static">📍 នៅមួយកន្លែង (Static)</option>
-              <option value="shimmer-sweep">✨ 1. Luxury Light Sweep (ពន្លឺរត់កាត់)</option>
-              <option value="cinema-glass">🎬 2. Cinema Glass Badge (កញ្ចក់ប្រណីត)</option>
-              <option value="gold-foil">🏆 3. Gold Foil Plate (ផ្លាកមាសរលោង)</option>
-              <option value="cinema-divider">🎞️ 4. Cinema Gold Divider (បន្ទាត់មាស)</option>
-              <option value="broadcast-stamp">📺 5. Broadcast TV Stamp (ត្រាទូរទស្សន៍)</option>
+              <option value="flip-3d">🔄 1. 3D Flip Coin (ត្រឡប់ឆ្វេង-ស្ដាំ + ពន្លឺ)</option>
+              <option value="emblem-plate">🛡️ 2. Fitted Emblem (បាតក្រោយតាម Logo + ពន្លឺ)</option>
+              <option value="shimmer-sweep">✨ 3. Specular Sweep (ពន្លឺរលោងរត់កាត់ផ្ទាល់)</option>
+              <option value="orbit-ring">💫 4. 3D Orbit Ring (រង្វង់មាសវិលជុំវិញ)</option>
+              <option value="broadcast-badge">🎬 5. Broadcast TV Badge (ផ្លាកកញ្ចក់ប្រណីត)</option>
             </select>
           </div>
         </div>
@@ -13944,7 +13934,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         ctx.restore();
       }
 
-      // 2. Touch-Positioned & Scaled Logo + Centered Below Text + 5 Pro Effects
+      // 2. Studio Pro Logo + Centered Below Text (22% crisp proportion + 5 Studio Pro Effects)
       if (cfg.incLogo !== false && (logoBmp || (cfg.wmText && cfg.wmText.trim()))) {
         const wmTxt = (cfg.wmText || '').trim();
         const lPx = Math.round(cfg.logoPx * (pro.logoScale || 1));
@@ -13955,98 +13945,136 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         const lKey = cw + '|' + ch + '|' + lPx + '|' + wmTxt + '|' + lFont + '|' + lColor + '|' + lTxtSc + '|' + lAnim + '|' + (logoBmp ? (logoBmp.width + 'x' + logoBmp.height) : '0');
         if (logoBadgeCache.key !== lKey) {
           const lc = logoBadgeCache.canvas || new OffscreenCanvas(10, 10), lctx = lc.getContext('2d');
-          const ws = Math.max(11, Math.round(cw * 0.024 * (pro.logoScale || 1) * lTxtSc));
+          const ws = Math.max(9, Math.round((logoBmp ? lPx * 0.22 : cw * 0.025) * lTxtSc));
           const fStr = '800 ' + ws + 'px "' + lFont + '", "Kantumruy Pro", "Noto Sans Khmer", sans-serif';
           lctx.font = fStr;
-          const maxTxtW = Math.min(cw * 0.54, Math.max(lPx * 2.6, cw * 0.28));
-          const lLines = wmTxt ? wrapLines(lctx, wmTxt, maxTxtW, cfg.tgtLoc || 'km').slice(0, 3) : [];
-          const maxLineW = lLines.length ? Math.ceil(Math.max(...lLines.map(l => lctx.measureText(l).width), 10)) : 0;
-          const isCard = (lAnim === 'cinema-glass' || lAnim === 'gold-foil');
-          const padX = isCard ? (lLines.length ? Math.max(12, Math.round(cw * 0.018)) : Math.max(5, Math.round(cw * 0.008))) : Math.max(8, Math.round(cw * 0.012));
-          const padY = isCard ? (lLines.length ? Math.max(9, Math.round(cw * 0.014)) : Math.max(5, Math.round(cw * 0.008))) : Math.max(6, Math.round(cw * 0.010));
-          const hasDiv = (lAnim === 'cinema-divider' && logoBmp && lLines.length);
-          const gapY = (logoBmp && lLines.length) ? Math.max(hasDiv ? 8 : 4, Math.round(ws * (hasDiv ? 0.55 : 0.32))) : 0;
+          const maxTxtW = Math.min(cw * 0.54, Math.max(lPx * 3.0, cw * 0.30));
+          const lLines = wmTxt ? wrapLines(lctx, wmTxt, maxTxtW, cfg.tgtLoc || 'km').slice(0, 2) : [];
+          const maxLineW = lLines.length ? Math.ceil(Math.max(...lLines.map(l => lctx.measureText(l).width), 8)) : 0;
+          const padX = Math.max(8, Math.round(lPx * 0.16));
+          const padY = Math.max(6, Math.round(lPx * 0.14));
+          const gapY = (logoBmp && lLines.length) ? Math.max(4, Math.round(ws * 0.38)) : 0;
           const lh = Math.round(ws * 1.24);
           const bw = Math.max(logoBmp ? lPx : 0, maxLineW) + padX * 2;
           const bh = (logoBmp ? lPx : 0) + gapY + (lLines.length ? lLines.length * lh : 0) + padY * 2;
           lc.width = Math.max(8, bw); lc.height = Math.max(8, bh);
           if (logoBmp) {
             lctx.save();
-            lctx.shadowColor = 'rgba(0,0,0,0.75)'; lctx.shadowBlur = Math.max(4, Math.round(lPx * 0.12)); lctx.shadowOffsetY = 2;
+            if (lAnim === 'emblem-plate') {
+              const cx = bw / 2, cy = padY + lPx / 2, r = lPx * 0.56;
+              const cg = lctx.createRadialGradient(cx - r * 0.25, cy - r * 0.25, r * 0.1, cx, cy, r);
+              cg.addColorStop(0, 'rgba(38,44,58,0.92)'); cg.addColorStop(0.72, 'rgba(14,16,24,0.94)'); cg.addColorStop(1, 'rgba(251,191,36,0.35)');
+              lctx.fillStyle = cg; lctx.beginPath(); lctx.arc(cx, cy, r, 0, Math.PI * 2); lctx.fill();
+              lctx.lineWidth = Math.max(1.5, lPx * 0.032);
+              const rg = lctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+              rg.addColorStop(0, '#fde68a'); rg.addColorStop(0.5, '#d97706'); rg.addColorStop(1, '#fef08a');
+              lctx.strokeStyle = rg; lctx.stroke();
+            }
+            lctx.shadowColor = 'rgba(0,0,0,0.75)'; lctx.shadowBlur = Math.max(3, Math.round(lPx * 0.09)); lctx.shadowOffsetY = 1.5;
             lctx.drawImage(logoBmp, Math.round((bw - lPx) / 2), padY, lPx, lPx);
             lctx.restore();
-          }
-          if (hasDiv) {
-            const dw = Math.max(lPx * 0.9, Math.min(bw - padX * 1.6, maxLineW * 0.85));
-            const dy = padY + lPx + Math.round(gapY * 0.5);
-            const dg = lctx.createLinearGradient(bw / 2 - dw / 2, dy, bw / 2 + dw / 2, dy);
-            dg.addColorStop(0, 'rgba(255,255,255,0)'); dg.addColorStop(0.5, lColor); dg.addColorStop(1, 'rgba(255,255,255,0)');
-            lctx.fillStyle = dg; lctx.fillRect(Math.round(bw / 2 - dw / 2), dy, Math.round(dw), Math.max(2, Math.round(cw * 0.003)));
           }
           if (lLines.length) {
             lctx.font = fStr; lctx.textAlign = 'center'; lctx.textBaseline = 'middle';
             const txtStartY = padY + (logoBmp ? (lPx + gapY) : 0);
+            if (lAnim === 'emblem-plate') {
+              const rW = maxLineW + Math.round(ws * 1.1), rH = lLines.length * lh + Math.round(ws * 0.35);
+              const rX = Math.round((bw - rW) / 2), rY = Math.round(txtStartY - ws * 0.17);
+              lctx.fillStyle = 'rgba(12,14,22,0.88)';
+              lctx.strokeStyle = 'rgba(251,191,36,0.75)'; lctx.lineWidth = Math.max(1, ws * 0.08);
+              lctx.beginPath(); if (lctx.roundRect) lctx.roundRect(rX, rY, rW, rH, Math.round(rH / 2)); else lctx.rect(rX, rY, rW, rH);
+              lctx.fill(); lctx.stroke();
+            }
             lLines.forEach((l, li) => {
               const tx = bw / 2, ty = txtStartY + lh * (li + 0.5);
-              lctx.lineJoin = 'round'; lctx.lineWidth = Math.max(2.5, ws * 0.15); lctx.strokeStyle = 'rgba(0,0,0,0.9)';
+              lctx.lineJoin = 'round'; lctx.lineWidth = Math.max(2, ws * 0.18); lctx.strokeStyle = 'rgba(0,0,0,0.92)';
               lctx.strokeText(l, tx, ty, maxTxtW);
               lctx.fillStyle = lColor; lctx.fillText(l, tx, ty, maxTxtW);
             });
           }
-          logoBadgeCache = { key: lKey, canvas: lc, w: lc.width, h: lc.height };
+          logoBadgeCache = { key: lKey, canvas: lc, w: lc.width, h: lc.height, lPx, padY, padX, hasTxt: lLines.length > 0 };
         }
         const bw = logoBadgeCache.w, bh = logoBadgeCache.h, safePad = Math.max(4, Math.round(cw * 0.015));
         const minX = safePad, maxX = Math.max(safePad, cw - bw - safePad);
         const minY = safePad, maxY = Math.max(safePad, ch - bh - safePad);
-        let drawX = Math.max(minX, Math.min(maxX, Math.round((pro.logoX / 100) * cw)));
-        let drawY = Math.max(minY, Math.min(maxY, Math.round((pro.logoY / 100) * ch)));
+        const drawX = Math.max(minX, Math.min(maxX, Math.round((pro.logoX / 100) * cw)));
+        const drawY = Math.max(minY, Math.min(maxY, Math.round((pro.logoY / 100) * ch)));
         ctx.save();
         ctx.beginPath(); ctx.rect(0, 0, cw, ch); ctx.clip();
-        if (lAnim === 'cinema-glass' || lAnim === 'gold-foil') {
-          const rad = (wmTxt && wmTxt.length > 0) ? Math.max(10, Math.round(cw * 0.016)) : Math.round(Math.min(bw, bh) / 2);
-          ctx.save();
-          if (lAnim === 'gold-foil') {
-            const gg = ctx.createLinearGradient(drawX, drawY, drawX + bw, drawY + bh);
-            gg.addColorStop(0, 'rgba(22,14,4,0.84)'); gg.addColorStop(1, 'rgba(54,32,6,0.80)');
-            ctx.fillStyle = gg; ctx.strokeStyle = 'rgba(251,191,36,0.84)';
-          } else {
-            ctx.fillStyle = 'rgba(10,12,18,0.58)'; ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+        if (lAnim === 'flip-3d') {
+          const ph = tSec % 4.0;
+          let cosA = 1, sinA = 0;
+          if (ph > 2.2 && ph < 3.4) {
+            const u = (ph - 2.2) / 1.2, eu = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+            const ang = eu * Math.PI * 2;
+            cosA = Math.cos(ang); sinA = Math.sin(ang);
           }
-          ctx.lineWidth = Math.max(1.5, cw * 0.0022);
+          const cx0 = drawX + bw / 2, cy0 = drawY + bh / 2;
+          const rim = Math.max(2, Math.round(lPx * 0.08)) * sinA;
+          if (Math.abs(cosA) < 0.995) {
+            ctx.save();
+            ctx.translate(cx0 - rim, cy0); ctx.scale(Math.max(0.05, Math.abs(cosA)), 1);
+            ctx.fillStyle = '#d97706';
+            if (logoBmp && !logoBadgeCache.hasTxt) { ctx.beginPath(); ctx.arc(0, 0, lPx * 0.52, 0, Math.PI * 2); ctx.fill(); }
+            else { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-bw * 0.46, -bh * 0.46, bw * 0.92, bh * 0.92, 10); else ctx.rect(-bw * 0.46, -bh * 0.46, bw * 0.92, bh * 0.92); ctx.fill(); }
+            ctx.restore();
+          }
+          ctx.save();
+          ctx.translate(cx0, cy0); ctx.scale(Math.max(0.05, Math.abs(cosA)), 1);
+          if (cosA >= 0) {
+            ctx.drawImage(logoBadgeCache.canvas, -bw / 2, -bh / 2);
+          } else {
+            const r = lPx * 0.52;
+            const bg = ctx.createRadialGradient(-r * 0.2, -r * 0.2, 2, 0, 0, r);
+            bg.addColorStop(0, '#451a03'); bg.addColorStop(1, '#1c0a00');
+            ctx.fillStyle = bg; ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = Math.max(1.5, lPx * 0.035);
+            ctx.beginPath(); ctx.arc(0, -bh * 0.04, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          }
+          ctx.restore();
+        } else if (lAnim === 'orbit-ring') {
+          ctx.drawImage(logoBadgeCache.canvas, drawX, drawY);
+          const lCx = drawX + bw / 2, lCy = drawY + logoBadgeCache.padY + (logoBmp ? lPx / 2 : (bh - logoBadgeCache.padY * 2) / 2);
+          const r = (logoBmp ? lPx * 0.58 : Math.min(bw, bh) * 0.48), rot = tSec * 2.1;
+          ctx.save();
+          ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.5, lPx * 0.038);
+          ctx.strokeStyle = lColor; ctx.shadowColor = lColor; ctx.shadowBlur = Math.max(4, lPx * 0.1);
+          ctx.beginPath(); ctx.arc(lCx, lCy, r, rot, rot + Math.PI * 0.65); ctx.stroke();
+          ctx.beginPath(); ctx.arc(lCx, lCy, r, rot + Math.PI, rot + Math.PI * 1.65); ctx.stroke();
+          ctx.restore();
+        } else if (lAnim === 'broadcast-badge') {
+          const rad = (wmTxt && wmTxt.length > 0) ? Math.max(8, Math.round(lPx * 0.18)) : Math.round(Math.min(bw, bh) / 2);
+          ctx.save();
+          ctx.fillStyle = 'rgba(10,12,20,0.56)'; ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+          ctx.lineWidth = Math.max(1.2, cw * 0.002);
           ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(drawX, drawY, bw, bh, rad); else ctx.rect(drawX, drawY, bw, bh);
           ctx.fill(); ctx.stroke();
           ctx.clip();
-          const cyc = (tSec % 3.4) / 3.4;
+          const cyc = (tSec % 3.2) / 3.2;
           if (cyc > 0.45) {
-            const p = (cyc - 0.45) / 0.55;
-            const sx = drawX - bw * 0.5 + p * (bw * 2.0), sw = Math.max(20, bw * 0.35);
+            const p = (cyc - 0.45) / 0.55, sx = drawX - bw * 0.5 + p * (bw * 2.0), sw = Math.max(14, bw * 0.35);
             const sg = ctx.createLinearGradient(sx, drawY, sx + sw, drawY + bh * 0.7);
-            sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.24)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+            sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.25)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
             ctx.fillStyle = sg; ctx.fillRect(drawX, drawY, bw, bh);
           }
           ctx.restore();
           ctx.drawImage(logoBadgeCache.canvas, drawX, drawY);
-        } else if (lAnim === 'shimmer-sweep' || lAnim === 'cinema-divider') {
+        } else if (lAnim === 'shimmer-sweep' || lAnim === 'emblem-plate') {
           if (!logoFxCvs) logoFxCvs = new OffscreenCanvas(bw, bh);
           if (logoFxCvs.width !== bw || logoFxCvs.height !== bh) { logoFxCvs.width = bw; logoFxCvs.height = bh; }
           const fx = logoFxCvs.getContext('2d');
           fx.clearRect(0, 0, bw, bh);
           fx.globalCompositeOperation = 'source-over';
           fx.drawImage(logoBadgeCache.canvas, 0, 0);
-          const cyc = (tSec % 3.2) / 3.2;
-          if (cyc > 0.48) {
-            const p = (cyc - 0.48) / 0.52;
-            const sx = -bw * 0.5 + p * (bw * 2.0), sw = Math.max(18, bw * 0.34);
-            const sg = fx.createLinearGradient(sx, 0, sx + sw, bh * 0.7);
-            sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.68)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+          const cyc = (tSec % 2.8) / 2.8;
+          if (cyc > 0.42) {
+            const p = (cyc - 0.42) / 0.58, sx = -bw * 0.5 + p * (bw * 2.0), sw = Math.max(14, bw * 0.34);
+            const sg = fx.createLinearGradient(sx, 0, sx + sw, bh * 0.75);
+            sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.72)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
             fx.globalCompositeOperation = 'source-atop';
             fx.fillStyle = sg; fx.fillRect(0, 0, bw, bh);
             fx.globalCompositeOperation = 'source-over';
           }
           ctx.drawImage(logoFxCvs, drawX, drawY);
-        } else if (lAnim === 'broadcast-stamp') {
-          ctx.globalAlpha = 0.74 + 0.14 * (0.5 + 0.5 * Math.sin(tSec * 1.4));
-          ctx.drawImage(logoBadgeCache.canvas, drawX, drawY);
         } else {
           ctx.drawImage(logoBadgeCache.canvas, drawX, drawY);
         }
@@ -28919,59 +28947,220 @@ window.__cts76PresetMgr = { openPresetModal, openBatchPresetPickerModal, preview
     }
   };
 
+  let logoPvTimer = null, logoBaseCache = { key: '', cvs: null, w: 0, h: 0, lPx: 0, padY: 0, hasTxt: false }, logoFxPv = null;
+
+  function wrapPreviewLines(ctx, text, maxW) {
+    const words = text.split(/(\s+)/), lines = []; let line = '';
+    for (const w of words) {
+      const t = line + w;
+      if (ctx.measureText(t).width > maxW && line.trim()) { lines.push(line.trim()); line = w.trimStart(); }
+      else line = t;
+    }
+    if (line.trim()) lines.push(line.trim());
+    return lines.length ? lines : [text];
+  }
+
+  function renderLogoPreviewFrame(tSec) {
+    const gE = id => document.getElementById(id);
+    const wc = gE('wmContainer'), cvs = gE('wmPreviewCanvas'), vb = gE('videoBox');
+    if (!wc || !cvs || !vb) return;
+    const p = ensureProOwnerDefaults();
+    const validAnims = ['static','flip-3d','emblem-plate','shimmer-sweep','orbit-ring','broadcast-badge'];
+    const curAnim = validAnims.includes(p.logoAnim) ? p.logoAnim : (p.logoAnim && p.logoAnim !== 'static' ? 'shimmer-sweep' : 'static');
+    const sc = Math.max(0.4, Number(p.logoScale) || 1);
+    const vbW = vb.clientWidth || 320, vbH = vb.clientHeight || 480;
+    const dpr = Math.min(3.5, Math.max(2, (window.devicePixelRatio || 1) * sc));
+
+    const wi = gE('wmImgEl'), hIm = document.querySelector('#headerLogoWrap img');
+    const imgEl = (wi && wi.src && wi.complete && wi.naturalWidth > 0 && wi.style.display !== 'none') ? wi : ((hIm && hIm.complete && hIm.naturalWidth > 0) ? hIm : null);
+    const wmTxt = (gE('wmInput')?.value ?? '').trim();
+    if (!imgEl && !wmTxt) { cvs.style.display = 'none'; return; }
+    cvs.style.display = 'block';
+
+    const lPx = Math.max(10, Math.round((parseInt(gE('logoSizeRange')?.value || '26', 10) / 26) * vbW * 0.105));
+    const lFont = p.logoFont || 'Kantumruy Pro';
+    const lColor = p.logoColor || '#fcd34d';
+    const lTxtSc = Math.max(0.6, Math.min(1.8, Number(p.logoTextSize) || 1));
+    const bKey = [vbW, lPx, wmTxt, lFont, lColor, lTxtSc, curAnim, dpr.toFixed(2), imgEl ? (imgEl.src.slice(0, 40) + imgEl.naturalWidth) : '0'].join('|');
+
+    if (logoBaseCache.key !== bKey) {
+      const bc = logoBaseCache.cvs || document.createElement('canvas');
+      const bctx = bc.getContext('2d');
+      const ws = Math.max(3.5, (imgEl ? lPx * 0.22 : vbW * 0.025) * lTxtSc);
+      const fStr = '800 ' + (ws * dpr).toFixed(1) + 'px "' + lFont + '", "Kantumruy Pro", "Noto Sans Khmer", sans-serif';
+      bctx.font = fStr;
+      const maxTxtW = Math.min(vbW * 0.54 / sc, Math.max(lPx * 3.0, vbW * 0.30)) * dpr;
+      const lLines = wmTxt ? wrapPreviewLines(bctx, wmTxt, maxTxtW).slice(0, 2) : [];
+      const maxLineW = lLines.length ? Math.ceil(Math.max(...lLines.map(l => bctx.measureText(l).width), 8)) / dpr : 0;
+      const padX = Math.max(3, Math.round(lPx * 0.16));
+      const padY = Math.max(3, Math.round(lPx * 0.14));
+      const gapY = (imgEl && lLines.length) ? Math.max(2, Math.round(ws * 0.38)) : 0;
+      const lh = ws * 1.24;
+      const bw = Math.ceil(Math.max(imgEl ? lPx : 0, maxLineW) + padX * 2);
+      const bh = Math.ceil((imgEl ? lPx : 0) + gapY + (lLines.length ? lLines.length * lh : 0) + padY * 2);
+      bc.width = Math.max(8, Math.round(bw * dpr));
+      bc.height = Math.max(8, Math.round(bh * dpr));
+      bctx.save();
+      bctx.scale(dpr, dpr);
+      if (imgEl) {
+        bctx.save();
+        if (curAnim === 'emblem-plate') {
+          const cx = bw / 2, cy = padY + lPx / 2, r = lPx * 0.56;
+          const cg = bctx.createRadialGradient(cx - r * 0.25, cy - r * 0.25, r * 0.1, cx, cy, r);
+          cg.addColorStop(0, 'rgba(38,44,58,0.92)'); cg.addColorStop(0.72, 'rgba(14,16,24,0.94)'); cg.addColorStop(1, 'rgba(251,191,36,0.35)');
+          bctx.fillStyle = cg; bctx.beginPath(); bctx.arc(cx, cy, r, 0, Math.PI * 2); bctx.fill();
+          bctx.lineWidth = Math.max(0.8, lPx * 0.035);
+          const rg = bctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+          rg.addColorStop(0, '#fde68a'); rg.addColorStop(0.5, '#d97706'); rg.addColorStop(1, '#fef08a');
+          bctx.strokeStyle = rg; bctx.stroke();
+        }
+        bctx.shadowColor = 'rgba(0,0,0,0.75)'; bctx.shadowBlur = Math.max(1.5, lPx * 0.09); bctx.shadowOffsetY = 1;
+        bctx.drawImage(imgEl, (bw - lPx) / 2, padY, lPx, lPx);
+        bctx.restore();
+      }
+      if (lLines.length) {
+        const fCss = '800 ' + ws.toFixed(2) + 'px "' + lFont + '", "Kantumruy Pro", "Noto Sans Khmer", sans-serif';
+        bctx.font = fCss; bctx.textAlign = 'center'; bctx.textBaseline = 'middle';
+        const txtStartY = padY + (imgEl ? (lPx + gapY) : 0);
+        if (curAnim === 'emblem-plate') {
+          const rW = maxLineW + ws * 1.1, rH = lLines.length * lh + ws * 0.35;
+          const rX = (bw - rW) / 2, rY = txtStartY - ws * 0.17;
+          bctx.fillStyle = 'rgba(12,14,22,0.88)'; bctx.strokeStyle = 'rgba(251,191,36,0.75)'; bctx.lineWidth = Math.max(0.6, ws * 0.08);
+          bctx.beginPath(); if (bctx.roundRect) bctx.roundRect(rX, rY, rW, rH, rH / 2); else bctx.rect(rX, rY, rW, rH);
+          bctx.fill(); bctx.stroke();
+        }
+        lLines.forEach((l, li) => {
+          const tx = bw / 2, ty = txtStartY + lh * (li + 0.5);
+          bctx.lineJoin = 'round'; bctx.lineWidth = Math.max(1, ws * 0.18); bctx.strokeStyle = 'rgba(0,0,0,0.92)';
+          bctx.strokeText(l, tx, ty, maxTxtW / dpr);
+          bctx.fillStyle = lColor; bctx.fillText(l, tx, ty, maxTxtW / dpr);
+        });
+      }
+      bctx.restore();
+      logoBaseCache = { key: bKey, cvs: bc, w: bw, h: bh, lPx, padY, hasTxt: lLines.length > 0 };
+      cvs.width = bc.width; cvs.height = bc.height;
+      cvs.style.width = bw + 'px'; cvs.style.height = bh + 'px';
+      wc.style.width = bw + 'px'; wc.style.height = bh + 'px';
+      wc.style.maxWidth = 'none';
+    }
+
+    const bw = logoBaseCache.w, bh = logoBaseCache.h;
+    const ctx = cvs.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, cvs.width, cvs.height);
+    ctx.scale(dpr, dpr);
+
+    if (curAnim === 'flip-3d') {
+      const ph = tSec % 4.0;
+      let cosA = 1, sinA = 0;
+      if (ph > 2.2 && ph < 3.4) {
+        const u = (ph - 2.2) / 1.2, eu = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+        const ang = eu * Math.PI * 2;
+        cosA = Math.cos(ang); sinA = Math.sin(ang);
+      }
+      const cx0 = bw / 2, cy0 = bh / 2, rim = Math.max(1, lPx * 0.08) * sinA;
+      if (Math.abs(cosA) < 0.995) {
+        ctx.save(); ctx.translate(cx0 - rim, cy0); ctx.scale(Math.max(0.05, Math.abs(cosA)), 1);
+        ctx.fillStyle = '#d97706';
+        if (imgEl && !logoBaseCache.hasTxt) { ctx.beginPath(); ctx.arc(0, 0, lPx * 0.52, 0, Math.PI * 2); ctx.fill(); }
+        else { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-bw * 0.46, -bh * 0.46, bw * 0.92, bh * 0.92, 6); else ctx.rect(-bw * 0.46, -bh * 0.46, bw * 0.92, bh * 0.92); ctx.fill(); }
+        ctx.restore();
+      }
+      ctx.save(); ctx.translate(cx0, cy0); ctx.scale(Math.max(0.05, Math.abs(cosA)), 1);
+      if (cosA >= 0) {
+        ctx.drawImage(logoBaseCache.cvs, 0, 0, cvs.width, cvs.height, -bw / 2, -bh / 2, bw, bh);
+      } else {
+        const r = lPx * 0.52;
+        const bg = ctx.createRadialGradient(-r * 0.2, -r * 0.2, 1, 0, 0, r);
+        bg.addColorStop(0, '#451a03'); bg.addColorStop(1, '#1c0a00');
+        ctx.fillStyle = bg; ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = Math.max(0.8, lPx * 0.035);
+        ctx.beginPath(); ctx.arc(0, -bh * 0.04, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+    } else if (curAnim === 'orbit-ring') {
+      ctx.drawImage(logoBaseCache.cvs, 0, 0, cvs.width, cvs.height, 0, 0, bw, bh);
+      const lCx = bw / 2, lCy = logoBaseCache.padY + (imgEl ? lPx / 2 : (bh - logoBaseCache.padY * 2) / 2);
+      const r = (imgEl ? lPx * 0.58 : Math.min(bw, bh) * 0.48), rot = tSec * 2.1;
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineWidth = Math.max(0.8, lPx * 0.042);
+      ctx.strokeStyle = lColor; ctx.shadowColor = lColor; ctx.shadowBlur = Math.max(2, lPx * 0.12);
+      ctx.beginPath(); ctx.arc(lCx, lCy, r, rot, rot + Math.PI * 0.65); ctx.stroke();
+      ctx.beginPath(); ctx.arc(lCx, lCy, r, rot + Math.PI, rot + Math.PI * 1.65); ctx.stroke();
+      ctx.restore();
+    } else if (curAnim === 'broadcast-badge') {
+      const rad = logoBaseCache.hasTxt ? Math.max(5, lPx * 0.18) : Math.min(bw, bh) / 2;
+      ctx.save();
+      ctx.fillStyle = 'rgba(10,12,20,0.58)'; ctx.strokeStyle = 'rgba(255,255,255,0.32)'; ctx.lineWidth = 0.8;
+      ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(0.5, 0.5, bw - 1, bh - 1, rad); else ctx.rect(0.5, 0.5, bw - 1, bh - 1);
+      ctx.fill(); ctx.stroke(); ctx.clip();
+      const cyc = (tSec % 3.2) / 3.2;
+      if (cyc > 0.45) {
+        const p = (cyc - 0.45) / 0.55, sx = -bw * 0.5 + p * (bw * 2.0), sw = Math.max(8, bw * 0.35);
+        const sg = ctx.createLinearGradient(sx, 0, sx + sw, bh * 0.7);
+        sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.28)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = sg; ctx.fillRect(0, 0, bw, bh);
+      }
+      ctx.restore();
+      ctx.drawImage(logoBaseCache.cvs, 0, 0, cvs.width, cvs.height, 0, 0, bw, bh);
+    } else if (curAnim === 'shimmer-sweep' || curAnim === 'emblem-plate') {
+      if (!logoFxPv) logoFxPv = document.createElement('canvas');
+      if (logoFxPv.width !== cvs.width || logoFxPv.height !== cvs.height) { logoFxPv.width = cvs.width; logoFxPv.height = cvs.height; }
+      const fx = logoFxPv.getContext('2d');
+      fx.setTransform(1, 0, 0, 1, 0, 0);
+      fx.clearRect(0, 0, logoFxPv.width, logoFxPv.height);
+      fx.globalCompositeOperation = 'source-over';
+      fx.drawImage(logoBaseCache.cvs, 0, 0);
+      const cyc = (tSec % 2.8) / 2.8;
+      if (cyc > 0.42) {
+        const p = (cyc - 0.42) / 0.58, sx = (-bw * 0.5 + p * (bw * 2.0)) * dpr, sw = Math.max(8, bw * 0.34) * dpr;
+        const sg = fx.createLinearGradient(sx, 0, sx + sw, bh * dpr * 0.75);
+        sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.75)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+        fx.globalCompositeOperation = 'source-atop';
+        fx.fillStyle = sg; fx.fillRect(0, 0, logoFxPv.width, logoFxPv.height);
+        fx.globalCompositeOperation = 'source-over';
+      }
+      ctx.drawImage(logoFxPv, 0, 0, logoFxPv.width, logoFxPv.height, 0, 0, bw, bh);
+    } else {
+      ctx.drawImage(logoBaseCache.cvs, 0, 0, cvs.width, cvs.height, 0, 0, bw, bh);
+    }
+
+    // Clamp cleanly inside #videoBox without altering saved Preset logoX/logoY
+    const curW = bw * sc, curH = bh * sc;
+    const rawL = ((p.logoX ?? 4) / 100) * vbW, rawT = ((p.logoY ?? 4) / 100) * vbH;
+    wc.style.left = Math.max(3, Math.min(Math.max(3, vbW - curW - 3), rawL)) + 'px';
+    wc.style.top = Math.max(3, Math.min(Math.max(3, vbH - curH - 3), rawT)) + 'px';
+  }
+
   window.__ctsSyncLogoPro = function() {
     const p = ensureProOwnerDefaults();
     if (!p.logoFont) p.logoFont = 'Kantumruy Pro';
     if (!p.logoColor) p.logoColor = '#fcd34d';
     if (!p.logoTextSize) p.logoTextSize = 1.0;
     if (!p.logoAnim) p.logoAnim = 'static';
-    const validAnims = ['static','shimmer-sweep','cinema-glass','gold-foil','cinema-divider','broadcast-stamp'];
-    const curAnim = validAnims.includes(p.logoAnim) ? p.logoAnim : 'shimmer-sweep';
+    const validAnims = ['static','flip-3d','emblem-plate','shimmer-sweep','orbit-ring','broadcast-badge'];
+    const curAnim = validAnims.includes(p.logoAnim) ? p.logoAnim : (p.logoAnim && p.logoAnim !== 'static' ? 'shimmer-sweep' : 'static');
     const gE = id => document.getElementById(id);
     if (gE('proLogoFontSel')) gE('proLogoFontSel').value = p.logoFont;
     if (gE('proLogoColorInp')) gE('proLogoColorInp').value = p.logoColor;
     if (gE('proLogoTxtSzRng')) { gE('proLogoTxtSzRng').value = p.logoTextSize; if (gE('proLogoTxtSzVal')) gE('proLogoTxtSzVal').textContent = Number(p.logoTextSize).toFixed(1) + 'x'; }
     if (gE('proLogoAnimSel')) gE('proLogoAnimSel').value = curAnim;
 
-    const wc = gE('wmContainer'), wt = gE('wmTextEl'), wi = gE('wmImgEl'), vb = gE('videoBox');
-    if (wc && wt) {
-      let dl = gE('wmDividerLine');
-      if (!dl) {
-        dl = document.createElement('div');
-        dl.id = 'wmDividerLine'; dl.className = 'wm-div-line';
-        wc.insertBefore(dl, wt);
-      }
-      const vbW = vb?.clientWidth || 320, vbH = vb?.clientHeight || 480;
-      const sc = Math.max(0.4, Number(p.logoScale) || 1);
-      // Scale without multiplying by logoScale (since #wmContainer already applies transform: scale(logoScale)!)
-      const ws = Math.max(5, Math.round(vbW * 0.024 * Number(p.logoTextSize || 1)));
-      wt.style.fontFamily = '"' + p.logoFont + '", "Kantumruy Pro", "Noto Sans Khmer", sans-serif';
-      wt.style.color = p.logoColor;
-      wt.style.fontSize = ws + 'px';
-      const txtVal = (gE('wmInput')?.value ?? wt.textContent ?? '').trim();
-      const hasTxt = Boolean(txtVal);
-      wt.style.display = hasTxt ? 'block' : 'none';
-      dl.style.display = (curAnim === 'cinema-divider' && hasTxt) ? 'block' : 'none';
-      if (wi && wi.style.display !== 'none') {
-        const lPx = Math.max(8, Math.round((parseInt(gE('logoSizeRange')?.value || '26', 10) / 26) * vbW * 0.105));
-        wi.style.width = lPx + 'px'; wi.style.height = lPx + 'px';
-      }
-      wc.style.maxWidth = Math.max(44, Math.round((vbW * 0.56) / sc)) + 'px';
-      wc.style.setProperty('--cts-logo-aura', p.logoColor);
-      wc.classList.toggle('cts-has-txt', hasTxt);
-      wc.classList.remove('cts-la-shimmer','cts-la-glass','cts-la-gold','cts-la-divider','cts-la-stamp');
-      if (curAnim === 'shimmer-sweep') wc.classList.add('cts-la-shimmer');
-      else if (curAnim === 'cinema-glass') wc.classList.add('cts-la-glass');
-      else if (curAnim === 'gold-foil') wc.classList.add('cts-la-gold');
-      else if (curAnim === 'cinema-divider') wc.classList.add('cts-la-divider');
-      else if (curAnim === 'broadcast-stamp') wc.classList.add('cts-la-stamp');
-
-      // Clamp visually inside #videoBox without altering saved Preset logoX/logoY
-      const curW = (wc.offsetWidth || 40) * sc, curH = (wc.offsetHeight || 20) * sc;
-      const rawL = ((p.logoX ?? 4) / 100) * vbW, rawT = ((p.logoY ?? 4) / 100) * vbH;
-      const clL = Math.max(3, Math.min(Math.max(3, vbW - curW - 3), rawL));
-      const clT = Math.max(3, Math.min(Math.max(3, vbH - curH - 3), rawT));
-      wc.style.left = clL + 'px'; wc.style.top = clT + 'px';
+    const wc = gE('wmContainer'), vb = gE('videoBox');
+    if (logoPvTimer) { clearInterval(logoPvTimer); logoPvTimer = null; }
+    if (!wc || !vb) return;
+    if (!gE('wmPreviewCanvas')) {
+      const c = document.createElement('canvas');
+      c.id = 'wmPreviewCanvas';
+      wc.appendChild(c);
+    }
+    wc.classList.add('cts-cvs-mode');
+    wc.style.background = 'transparent'; wc.style.border = 'none'; wc.style.padding = '0';
+    renderLogoPreviewFrame((performance.now() - t0Ms) / 1000);
+    if (curAnim !== 'static') {
+      logoPvTimer = setInterval(() => {
+        if (!vb.offsetParent || wc.style.display === 'none') return;
+        renderLogoPreviewFrame((performance.now() - t0Ms) / 1000);
+      }, 60);
     }
   };
 
@@ -29017,7 +29206,9 @@ window.__cts76PresetMgr = { openPresetModal, openBatchPresetPickerModal, preview
     window.__ctsSyncLogoPro();
   }
 
-  window.addEventListener('resize', () => setTimeout(() => { try { window.__ctsSyncOwner(); } catch {} }, 80));
+  const _wmImg0 = document.getElementById('wmImgEl');
+  if (_wmImg0) _wmImg0.addEventListener('load', () => { try { window.__ctsSyncLogoPro(); } catch {} });
+  window.addEventListener('resize', () => setTimeout(() => { try { window.__ctsSyncOwner(); window.__ctsSyncLogoPro(); } catch {} }, 80));
   setTimeout(hookProSync, 700);
   setTimeout(hookProSync, 2000);
 })();
