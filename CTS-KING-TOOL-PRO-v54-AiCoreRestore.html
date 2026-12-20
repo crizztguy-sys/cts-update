@@ -47,9 +47,19 @@
     #videoPlayer { width: 100%; height: 100%; object-fit: cover; display: none; }
     #bgImagePreview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; opacity: 0.72; }
     .demo-cover { text-align: center; padding: 10px 8px 46px; color: var(--muted); font-size: 10.5px; display: flex; flex-direction: column; align-items: center; gap: 5px; z-index: 5; cursor: pointer; }
-    .wm-container { position: absolute; top: 6px; left: 6px; right: 6px; display: flex; align-items: center; gap: 4px; pointer-events: none; z-index: 3; }
+    .wm-container { position: absolute; top: 6px; left: 6px; right: auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; pointer-events: none; z-index: 3; max-width: 68%; overflow: visible; }
     .wm-img-el { width: 26px; height: 26px; object-fit: contain; flex-shrink: 0; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.85)); }
-    .wm-text-el { font-size: 8.5px; font-weight: 800; color: #fcd34d; text-shadow: 0 1px 4px #000, 0 0 8px rgba(220,38,38,0.9); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wm-text-el { font-size: 8.5px; font-weight: 800; color: #fcd34d; text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 4px rgba(0,0,0,0.9); white-space: pre-wrap; text-align: center; line-height: 1.24; max-width: 100%; word-break: break-word; }
+    @keyframes ctsLogoShimmerAnim { 0%,70%,100% { filter: drop-shadow(0 2px 4px rgba(0,0,0,0.85)) brightness(1); } 82% { filter: drop-shadow(0 0 10px rgba(255,255,255,0.92)) brightness(1.42); } 90% { filter: drop-shadow(0 0 6px rgba(253,224,71,0.75)) brightness(1.18); } }
+    @keyframes ctsLogoPulseAnim { 0%,100% { scale: 0.96; } 50% { scale: 1.06; } }
+    @keyframes ctsLogoAuraAnim { 0%,100% { filter: drop-shadow(0 0 4px var(--cts-logo-aura,#fcd34d)); } 50% { filter: drop-shadow(0 0 14px var(--cts-logo-aura,#fcd34d)) brightness(1.15); } }
+    @keyframes ctsLogoHoverAnim { 0%,100% { translate: 0px 0px; } 50% { translate: 0px -4px; } }
+    @keyframes ctsLogoSpinAnim { 0%,100% { scale: 1 1; filter: brightness(1); } 50% { scale: 0.86 1; filter: brightness(1.28) drop-shadow(0 0 8px rgba(255,255,255,0.65)); } }
+    #wmContainer.cts-la-shimmer { animation: ctsLogoShimmerAnim 2.8s ease-in-out infinite; }
+    #wmContainer.cts-la-pulse { animation: ctsLogoPulseAnim 2.2s ease-in-out infinite; }
+    #wmContainer.cts-la-aura { animation: ctsLogoAuraAnim 2.4s ease-in-out infinite; }
+    #wmContainer.cts-la-hover { animation: ctsLogoHoverAnim 2.8s ease-in-out infinite; }
+    #wmContainer.cts-la-spin { animation: ctsLogoSpinAnim 2.5s ease-in-out infinite; }
     .blur-box { position: absolute; left: 6%; right: 6%; bottom: 10%; height: 28px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); background: rgba(20,6,10,0.35); border: 1px dashed rgba(239,68,68,0.65); border-radius: 4px; display: none; pointer-events: none; z-index: 2; }
     .blur-box.on { display: block; }
     .sub-overlay { position: absolute; left: 5%; right: 5%; bottom: 8%; text-align: center; pointer-events: none; z-index: 6; }
@@ -278,7 +288,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
           const s=document.getElementById('subOverlay');if(s)s.style.display=on?'':'none';
           setChk('expIncSub',on);
         }else if(/logo|watermark|ឡូហ្គោ/.test(k)){
-          const w=document.getElementById('wmOverlay');if(w)w.style.display=on?'':'none';
+          const w=document.getElementById('wmContainer')||document.getElementById('wmOverlay');if(w)w.style.display=on?'':'none';
           setChk('expIncLogo',on);
         }else if(/copyright|ការពារ/.test(k)){
           const mc=document.getElementById('proCrMasterChk');
@@ -482,7 +492,48 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         <div class="panel-title">👑 Logo CTS (កាត់ផ្ទៃសស្វ័យប្រវត្តិ)</div>
         <div style="display:grid; grid-template-columns:1fr auto; gap:7px;"><button class="btn btn-sm btn-gold" onclick="document.getElementById('logoImgInput').click()">🖼️ Upload Logo (លុបផ្ទៃស)</button><button class="btn btn-sm btn-red" onclick="resetLogoToDefault()">↺ ដើម</button></div>
         <div class="range-row"><span>ទំហំ Logo</span><input type="range" id="logoSizeRange" min="18" max="70" value="26" oninput="updateLogoSize(this.value)"></div>
-        <div class="field"><label>អក្សរភ្ជាប់ Logo</label><input type="text" id="wmInput" value="CTS KING TOOL PRO" oninput="updateWatermark(this.value)"></div>
+        <div class="field"><label>អក្សរភ្ជាប់ Logo (នៅខាងក្រោម Logo)</label><input type="text" id="wmInput" value="CTS KING TOOL PRO" oninput="updateWatermark(this.value)"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;">
+          <div>
+            <div style="font-size:10.5px;color:#cbd5e1;margin-bottom:2px;">🔤 Font អក្សរ Logo</div>
+            <select id="proLogoFontSel" style="width:100%;padding:5px;border-radius:7px;background:#0f172a;color:#fde68a;border:1px solid rgba(255,255,255,0.2);font-size:11px;">
+              <option value="Kantumruy Pro">Kantumruy Pro</option>
+              <option value="Noto Sans Khmer">Noto Sans Khmer</option>
+              <option value="Moul">Khmer Moul (មូល)</option>
+              <option value="Koulen">Khmer Koulen (ក្រាស់)</option>
+              <option value="Battambang">Battambang</option>
+              <option value="Inter">Inter / Bold</option>
+            </select>
+          </div>
+          <div>
+            <div style="font-size:10.5px;color:#cbd5e1;margin-bottom:2px;">🎨 ពណ៌អក្សរ Logo</div>
+            <div style="display:flex;gap:4px;align-items:center;">
+              <input type="color" id="proLogoColorInp" value="#fcd34d" style="width:34px;height:28px;padding:1px;border-radius:6px;background:#000;border:1px solid rgba(255,255,255,0.25);">
+              <div style="display:flex;gap:3px;flex-wrap:wrap;">
+                <button type="button" data-logocol="#fcd34d" style="width:16px;height:16px;border-radius:99px;border:1px solid #fff;background:#fcd34d;cursor:pointer;padding:0;"></button>
+                <button type="button" data-logocol="#ffffff" style="width:16px;height:16px;border-radius:99px;border:1px solid #fff;background:#ffffff;cursor:pointer;padding:0;"></button>
+                <button type="button" data-logocol="#67e8f9" style="width:16px;height:16px;border-radius:99px;border:1px solid #fff;background:#67e8f9;cursor:pointer;padding:0;"></button>
+                <button type="button" data-logocol="#f9a8d4" style="width:16px;height:16px;border-radius:99px;border:1px solid #fff;background:#f9a8d4;cursor:pointer;padding:0;"></button>
+                <button type="button" data-logocol="#fca5a5" style="width:16px;height:16px;border-radius:99px;border:1px solid #fff;background:#fca5a5;cursor:pointer;padding:0;"></button>
+                <button type="button" data-logocol="#86efac" style="width:16px;height:16px;border-radius:99px;border:1px solid #fff;background:#86efac;cursor:pointer;padding:0;"></button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;align-items:center;">
+          <label style="font-size:10.5px;color:#cbd5e1;">📏 ទំហំអក្សរ: <b id="proLogoTxtSzVal">1.0x</b><input type="range" id="proLogoTxtSzRng" min="0.6" max="1.8" step="0.1" value="1.0" style="width:100%;accent-color:#fbbf24;"></label>
+          <div>
+            <div style="font-size:10.5px;color:#cbd5e1;margin-bottom:2px;">✨ Effect Logo & អក្សរ (5 ម៉ូដ)</div>
+            <select id="proLogoAnimSel" style="width:100%;padding:5px;border-radius:7px;background:#0f172a;color:#a7f3d0;border:1px solid rgba(255,255,255,0.2);font-size:11px;">
+              <option value="static">📍 នៅមួយកន្លែង (Static)</option>
+              <option value="shimmer-sweep">✨ Effect ពន្លឺរត់កាត់ (Shimmer)</option>
+              <option value="pulse-breath">💎 ដកដង្ហើមប្រណីត (Pulse)</option>
+              <option value="neon-aura">🌟 ពន្លឺ Aura ភ្លឺរលោង</option>
+              <option value="gentle-hover">🪽 អណ្តែតស្រាលៗនៅកន្លែង</option>
+              <option value="spin-shine">🪙 រំញោច 3D + ពន្លឺ</option>
+            </select>
+          </div>
+        </div>
       </div>
       <div class="panel-card">
         <div class="panel-title"><span>💧 ប្រអប់ Blur</span><button class="btn btn-sm" id="blurToggleBtn" onclick="toggleBlur()">បិទ</button></div>
@@ -13770,7 +13821,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
     }
 
     const segCache = {};
-    let subCache = { key: '', canvas: null, x: 0, y: 0 }, blurTmpCvs = null, tickerStrip = { key: '', canvas: null, w: 0, h: 0 }, ownerCache = { key: '', canvas: null, w: 0, h: 0 };
+    let subCache = { key: '', canvas: null, x: 0, y: 0 }, blurTmpCvs = null, tickerStrip = { key: '', canvas: null, w: 0, h: 0 }, ownerCache = { key: '', canvas: null, w: 0, h: 0 }, logoBadgeCache = { key: '', canvas: null, w: 0, h: 0 }, logoFxCvs = null;
 
     function wrapLines(ctx, text, maxW, loc) {
       if (!segCache[loc] && typeof Intl !== 'undefined' && Intl.Segmenter) segCache[loc] = new Intl.Segmenter(loc, { granularity: 'word' });
@@ -13891,21 +13942,98 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         ctx.restore();
       }
 
-      // 2. Touch-Positioned & Scaled Logo + Watermark
-      if (cfg.incLogo !== false) {
-      const lx = Math.round((pro.logoX / 100) * cw), ly = Math.round((pro.logoY / 100) * ch);
-      const lPx = Math.round(cfg.logoPx * (pro.logoScale || 1));
-      let tx = lx;
-      if (logoBmp) { ctx.drawImage(logoBmp, lx, ly, lPx, lPx); tx = lx + lPx + Math.round(cw * 0.016); }
-      if (cfg.wmText) {
-        const ws = Math.max(14, Math.round(cw * 0.032 * (pro.logoScale || 1)));
-        ctx.font = '800 ' + ws + 'px "' + (pro.subFont || 'Kantumruy Pro') + '", "Noto Sans Khmer", sans-serif';
-        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        const ty = logoBmp ? (ly + lPx * 0.5) : (ly + ws * 0.6), maxW = Math.max(40, cw - tx - Math.round(cw * 0.03));
-        ctx.fillStyle = 'rgba(0,0,0,0.85)'; ctx.fillText(cfg.wmText, tx + 2, ty + 2, maxW);
-        ctx.fillStyle = '#fcd34d'; ctx.fillText(cfg.wmText, tx, ty, maxW);
-        ctx.textBaseline = 'alphabetic';
-      }
+      // 2. Touch-Positioned & Scaled Logo + Centered Below Text + 5 Pro Effects
+      if (cfg.incLogo !== false && (logoBmp || (cfg.wmText && cfg.wmText.trim()))) {
+        const wmTxt = (cfg.wmText || '').trim();
+        const lPx = Math.round(cfg.logoPx * (pro.logoScale || 1));
+        const lFont = pro.logoFont || pro.subFont || 'Kantumruy Pro';
+        const lColor = pro.logoColor || '#fcd34d';
+        const lTxtSc = Math.max(0.6, Math.min(1.8, Number(pro.logoTextSize) || 1));
+        const lAnim = pro.logoAnim || 'static';
+        const lKey = cw + '|' + ch + '|' + lPx + '|' + wmTxt + '|' + lFont + '|' + lColor + '|' + lTxtSc + '|' + (logoBmp ? (logoBmp.width + 'x' + logoBmp.height) : '0');
+        if (logoBadgeCache.key !== lKey) {
+          const lc = logoBadgeCache.canvas || new OffscreenCanvas(10, 10), lctx = lc.getContext('2d');
+          const ws = Math.max(12, Math.round(cw * 0.028 * (pro.logoScale || 1) * lTxtSc));
+          const fStr = '800 ' + ws + 'px "' + lFont + '", "Kantumruy Pro", "Noto Sans Khmer", sans-serif';
+          lctx.font = fStr;
+          const maxTxtW = Math.min(cw * 0.56, Math.max(lPx * 2.8, cw * 0.28));
+          const lLines = wmTxt ? wrapLines(lctx, wmTxt, maxTxtW, cfg.tgtLoc || 'km').slice(0, 3) : [];
+          const maxLineW = lLines.length ? Math.ceil(Math.max(...lLines.map(l => lctx.measureText(l).width), 10)) : 0;
+          const padG = Math.max(8, Math.round(cw * 0.014));
+          const gapY = (logoBmp && lLines.length) ? Math.max(4, Math.round(ws * 0.35)) : 0;
+          const lh = Math.round(ws * 1.26);
+          const bw = Math.max(logoBmp ? lPx : 0, maxLineW) + padG * 2;
+          const bh = (logoBmp ? lPx : 0) + gapY + (lLines.length ? lLines.length * lh : 0) + padG * 2;
+          lc.width = Math.max(8, bw); lc.height = Math.max(8, bh);
+          if (logoBmp) {
+            lctx.save();
+            lctx.shadowColor = 'rgba(0,0,0,0.75)'; lctx.shadowBlur = Math.max(4, Math.round(lPx * 0.12)); lctx.shadowOffsetY = 2;
+            lctx.drawImage(logoBmp, Math.round((bw - lPx) / 2), padG, lPx, lPx);
+            lctx.restore();
+          }
+          if (lLines.length) {
+            lctx.font = fStr; lctx.textAlign = 'center'; lctx.textBaseline = 'middle';
+            const txtStartY = padG + (logoBmp ? (lPx + gapY) : 0);
+            lLines.forEach((l, li) => {
+              const tx = bw / 2, ty = txtStartY + lh * (li + 0.5);
+              lctx.lineJoin = 'round'; lctx.lineWidth = Math.max(3, ws * 0.16); lctx.strokeStyle = 'rgba(0,0,0,0.92)';
+              lctx.strokeText(l, tx, ty, maxTxtW);
+              lctx.fillStyle = lColor; lctx.fillText(l, tx, ty, maxTxtW);
+            });
+          }
+          logoBadgeCache = { key: lKey, canvas: lc, w: lc.width, h: lc.height };
+        }
+        const bw = logoBadgeCache.w, bh = logoBadgeCache.h, safePad = Math.max(4, Math.round(cw * 0.015));
+        const minX = safePad, maxX = Math.max(safePad, cw - bw - safePad);
+        const minY = safePad, maxY = Math.max(safePad, ch - bh - safePad);
+        let drawX = Math.max(minX, Math.min(maxX, Math.round((pro.logoX / 100) * cw)));
+        let drawY = Math.max(minY, Math.min(maxY, Math.round((pro.logoY / 100) * ch)));
+        ctx.save();
+        ctx.beginPath(); ctx.rect(0, 0, cw, ch); ctx.clip();
+        if (lAnim === 'shimmer-sweep') {
+          if (!logoFxCvs) logoFxCvs = new OffscreenCanvas(bw, bh);
+          if (logoFxCvs.width !== bw || logoFxCvs.height !== bh) { logoFxCvs.width = bw; logoFxCvs.height = bh; }
+          const fx = logoFxCvs.getContext('2d');
+          fx.clearRect(0, 0, bw, bh);
+          fx.globalCompositeOperation = 'source-over';
+          fx.drawImage(logoBadgeCache.canvas, 0, 0);
+          const cyc = (tSec % 2.8) / 2.8;
+          if (cyc > 0.45) {
+            const p = (cyc - 0.45) / 0.55;
+            const sx = -bw * 0.5 + p * (bw * 2.0);
+            const sw = Math.max(18, bw * 0.36);
+            const sg = fx.createLinearGradient(sx, 0, sx + sw, bh * 0.7);
+            sg.addColorStop(0, 'rgba(255,255,255,0)');
+            sg.addColorStop(0.5, 'rgba(255,255,255,0.72)');
+            sg.addColorStop(1, 'rgba(255,255,255,0)');
+            fx.globalCompositeOperation = 'source-atop';
+            fx.fillStyle = sg; fx.fillRect(0, 0, bw, bh);
+            fx.globalCompositeOperation = 'source-over';
+          }
+          ctx.drawImage(logoFxCvs, drawX, drawY);
+        } else if (lAnim === 'pulse-breath') {
+          const sc = 0.96 + 0.09 * (0.5 + 0.5 * Math.sin(tSec * 2.8));
+          const cx0 = drawX + bw / 2, cy0 = drawY + bh / 2;
+          ctx.translate(cx0, cy0); ctx.scale(sc, sc);
+          ctx.drawImage(logoBadgeCache.canvas, -bw / 2, -bh / 2);
+        } else if (lAnim === 'neon-aura') {
+          const glow = 6 + 14 * (0.5 + 0.5 * Math.sin(tSec * 2.6));
+          ctx.shadowColor = lColor; ctx.shadowBlur = glow;
+          ctx.drawImage(logoBadgeCache.canvas, drawX, drawY);
+          ctx.shadowBlur = 0;
+          ctx.drawImage(logoBadgeCache.canvas, drawX, drawY);
+        } else if (lAnim === 'gentle-hover') {
+          const oy = Math.sin(tSec * 2.2) * Math.max(2, ch * 0.004);
+          ctx.drawImage(logoBadgeCache.canvas, drawX, Math.max(minY, Math.min(maxY, Math.round(drawY + oy))));
+        } else if (lAnim === 'spin-shine') {
+          const sx = 0.88 + 0.12 * Math.cos(tSec * 2.5);
+          const cx0 = drawX + bw / 2, cy0 = drawY + bh / 2;
+          ctx.translate(cx0, cy0); ctx.scale(sx, 1);
+          ctx.drawImage(logoBadgeCache.canvas, -bw / 2, -bh / 2);
+        } else {
+          ctx.drawImage(logoBadgeCache.canvas, drawX, drawY);
+        }
+        ctx.restore();
       }
 
       // 3. Running Ticker Text (5 Styles)
@@ -13990,7 +14118,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         if (ownerCache.key !== oKey) {
           const oc = ownerCache.canvas || new OffscreenCanvas(10, 10), octx = oc.getContext('2d');
           const oLines = oTxt.split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 3);
-          let fs = Math.max(12, Math.round(cw * 0.038 * (oSize / 24)));
+          let fs = Math.max(12, Math.round(cw * 0.052 * (oSize / 24)));
           const mkF = f => '800 ' + f + 'px "' + oFont + '", "Kantumruy Pro", "Noto Sans Khmer", sans-serif';
           octx.font = mkF(fs);
           const maxAllowW = cw * 0.84;
@@ -14373,6 +14501,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         }
       } catch {}
 
+      let lastCodecProgAt = performance.now();
       const openPart = async pi => {
         partStart = pi * partLen; partEnd = Math.min(renderDur, (pi + 1) * partLen);
         opfsA = null; opfsF = null;
@@ -14391,7 +14520,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
         const opts = { target, video: { codec: 'avc', width: w, height: h }, fastStart: false, firstTimestampBehavior: 'offset' };
         if (aacCfg) opts.audio = { codec: 'aac', numberOfChannels: aacCfg.numberOfChannels, sampleRate: aacCfg.sampleRate };
         muxer = new Mp4Muxer.Muxer(opts); vErr = null; aErr = null;
-        videoEncoder = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: e => { vErr = e; } });
+        videoEncoder = new VideoEncoder({ output: (c, m) => { lastCodecProgAt = performance.now(); muxer.addVideoChunk(c, m); }, error: e => { vErr = e; } });
         videoEncoder.configure(vConfig);
         audioEncoder = null;
       };
@@ -14411,7 +14540,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
             if (Array.isArray(sponsorData?.frames)) sponsorData.frames.forEach(f => { try { f?.close?.(); } catch {} });
             sponsorData = null;
           } catch {}
-          subCache = { key: '', canvas: null }; tickerStrip = { key: '', canvas: null, w: 0, h: 0 }; ownerCache = { key: '', canvas: null, w: 0, h: 0 };
+          subCache = { key: '', canvas: null }; tickerStrip = { key: '', canvas: null, w: 0, h: 0 }; ownerCache = { key: '', canvas: null, w: 0, h: 0 }; logoBadgeCache = { key: '', canvas: null, w: 0, h: 0 }; logoFxCvs = null;
           await new Promise(r => setTimeout(r, 100));
         }
         if (!aborted && aacCfg) {
@@ -14458,7 +14587,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
       await openPart(0);
       const decodedFrames = [];
       let dErr = null, feedDone = false, decodedIdx = 0, encodedInPart = 0, totalEncoded = 0, partBaseTsUs = null, prevTs = -1;
-      let lastRenderedTSec = 0, lastCodecProgAt = performance.now(), emptySpins = 0;
+      let lastRenderedTSec = 0, emptySpins = 0;
       let decGen = 0, healCount = 0, lastHealSec = -99, needHeal = false;
       const makeDecoder = () => {
         const myGen = ++decGen;
@@ -14725,7 +14854,7 @@ body.cts-v47-with-pv #cts69QuickOffBar,body.cts-v47-preview #cts69QuickOffBar{di
     await acquireWakeLock();
     window.__ctsLastExpErr76 = '';
     window.__ctsLastAudDiag = null;
-    if (document.fonts?.ready) { try { const _fl = [document.fonts.load('700 24px "' + pro.subFont + '"'), document.fonts.ready]; if (pro.ownOn && pro.ownFont) _fl.push(document.fonts.load('800 24px "' + pro.ownFont + '"')); await Promise.race([Promise.all(_fl), new Promise(r => setTimeout(r, 3000))]); } catch {} }
+    if (document.fonts?.ready) { try { const _fl = [document.fonts.load('700 24px "' + pro.subFont + '"'), document.fonts.ready]; if (pro.ownOn && pro.ownFont) _fl.push(document.fonts.load('800 24px "' + pro.ownFont + '"')); if (cfg.incLogo !== false && pro.logoFont) _fl.push(document.fonts.load('800 24px "' + pro.logoFont + '"')); await Promise.race([Promise.all(_fl), new Promise(r => setTimeout(r, 3000))]); } catch {} }
 
     const q = document.getElementById('expQuality').value, r = document.getElementById('expRatio').value, is1080 = q === '1080';
     const fps = parseInt(document.getElementById('expFps').value || '24', 10);
@@ -26818,12 +26947,13 @@ if (typeof window.addLog !== 'function') {
     try{
       const startSel=document.getElementById('cts75BatchStartSel');
       const startIdx=Math.max(0,Math.min(parts.length-1,parseInt(startSel?.value||'0',10)||0));
+      let batchSoftDec=false;
       for(let i=startIdx;i<parts.length&&!bStop;i++){
         let p=await getOnePart(parts[i].id);
         if(!p||!p.videoBlob)continue;
         let partOk=false;
         for(let attempt=0;attempt<2&&!bStop;attempt++){
-          window.__ctsRetrySoftDec76=(attempt>0);window.__ctsBatchFinalTry76=(attempt>0);
+          window.__ctsRetrySoftDec76=batchSoftDec||(attempt>0);window.__ctsBatchFinalTry76=(attempt>0);
           if(pTxt)pTxt.textContent=(attempt>0?'🔄 សាកម្តងទៀត ':'⚡ កំពុង Export ')+'ភាគ '+(i+1)+'/'+parts.length+' (រៀបចំ...)';
           if(pPct)pPct.textContent='0%';if(pFill)pFill.style.width='0%';
 
@@ -26884,7 +27014,7 @@ if (typeof window.addLog !== 'function') {
           revokeCur();cues=[];window.__ctsRawVideoFile=null;
           try{vid.pause();vid.removeAttribute('src');vid.load();}catch{}
           try{if(navigator.storage?.getDirectory){const r=await navigator.storage.getDirectory();for await(const [nm]of r.entries()){if(nm.startsWith('cts_exp_')||nm.startsWith('cts_main_'))await r.removeEntry(nm).catch(()=>{});}}}catch{}
-          if(partDoneSaved&&!window.__ctsLastExpErr76&&!runErr){try{localStorage.removeItem('cts_pin_99');}catch{}partOk=true;break;}
+          if(partDoneSaved&&!window.__ctsLastExpErr76&&!runErr){if(attempt>0)batchSoftDec=true;try{localStorage.removeItem('cts_pin_99');}catch{}partOk=true;break;}
           if(bStop)break;
           if(attempt===0){
             if(pTxt)pTxt.textContent='⚠️ ភាគ '+(i+1)+' ជួបបញ្ហា'+(window.__ctsLastExpErr76?' ('+window.__ctsLastExpErr76+')':'')+' — សម្រាក 4s រួចសាកម្តងទៀត...';
@@ -28727,7 +28857,7 @@ window.__cts76PresetMgr = { openPresetModal, openBatchPresetPickerModal, preview
     if (!p.ownOn || !txt) { el.style.display = 'none'; return; }
 
     const vbW = vb.clientWidth || 320, vbH = vb.clientHeight || 480;
-    const fs = Math.max(9, Math.round(vbW * 0.038 * ((Number(p.ownSize) || 24) / 24)));
+    const fs = Math.max(5, Math.round(vbW * 0.052 * ((Number(p.ownSize) || 24) / 24)));
     el.textContent = txt.split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 3).join('\n');
     el.style.display = 'block';
     el.style.fontFamily = '"' + (p.ownFont || 'Kantumruy Pro') + '", "Kantumruy Pro", "Noto Sans Khmer", sans-serif';
@@ -28772,17 +28902,81 @@ window.__cts76PresetMgr = { openPresetModal, openBatchPresetPickerModal, preview
     }
   };
 
+  window.__ctsSyncLogoPro = function() {
+    const p = ensureProOwnerDefaults();
+    if (!p.logoFont) p.logoFont = 'Kantumruy Pro';
+    if (!p.logoColor) p.logoColor = '#fcd34d';
+    if (!p.logoTextSize) p.logoTextSize = 1.0;
+    if (!p.logoAnim) p.logoAnim = 'static';
+    const gE = id => document.getElementById(id);
+    if (gE('proLogoFontSel')) gE('proLogoFontSel').value = p.logoFont;
+    if (gE('proLogoColorInp')) gE('proLogoColorInp').value = p.logoColor;
+    if (gE('proLogoTxtSzRng')) { gE('proLogoTxtSzRng').value = p.logoTextSize; if (gE('proLogoTxtSzVal')) gE('proLogoTxtSzVal').textContent = Number(p.logoTextSize).toFixed(1) + 'x'; }
+    if (gE('proLogoAnimSel')) gE('proLogoAnimSel').value = p.logoAnim;
+
+    const wc = gE('wmContainer'), wt = gE('wmTextEl'), wi = gE('wmImgEl'), vb = gE('videoBox');
+    if (wc && wt) {
+      const vbW = vb?.clientWidth || 320;
+      const ws = Math.max(5, Math.round(vbW * 0.028 * (Number(p.logoScale) || 1) * Number(p.logoTextSize || 1)));
+      wt.style.fontFamily = '"' + p.logoFont + '", "Kantumruy Pro", "Noto Sans Khmer", sans-serif';
+      wt.style.color = p.logoColor;
+      wt.style.fontSize = ws + 'px';
+      const txtVal = (gE('wmInput')?.value ?? wt.textContent ?? '').trim();
+      wt.style.display = txtVal ? 'block' : 'none';
+      if (wi && wi.style.display !== 'none') {
+        const lPx = Math.max(10, Math.round((parseInt(gE('logoSizeRange')?.value || '26', 10) / 26) * vbW * 0.105));
+        wi.style.width = lPx + 'px'; wi.style.height = lPx + 'px';
+      }
+      wc.style.setProperty('--cts-logo-aura', p.logoColor);
+      wc.classList.remove('cts-la-shimmer','cts-la-pulse','cts-la-aura','cts-la-hover','cts-la-spin');
+      if (p.logoAnim === 'shimmer-sweep') wc.classList.add('cts-la-shimmer');
+      else if (p.logoAnim === 'pulse-breath') wc.classList.add('cts-la-pulse');
+      else if (p.logoAnim === 'neon-aura') wc.classList.add('cts-la-aura');
+      else if (p.logoAnim === 'gentle-hover') wc.classList.add('cts-la-hover');
+      else if (p.logoAnim === 'spin-shine') wc.classList.add('cts-la-spin');
+    }
+  };
+
+  function bindLogoProUI() {
+    const gE = id => document.getElementById(id);
+    const p = ensureProOwnerDefaults();
+    const saveL = () => {
+      if (gE('proLogoFontSel')) p.logoFont = gE('proLogoFontSel').value || 'Kantumruy Pro';
+      if (gE('proLogoColorInp')) p.logoColor = gE('proLogoColorInp').value || '#fcd34d';
+      if (gE('proLogoTxtSzRng')) p.logoTextSize = parseFloat(gE('proLogoTxtSzRng').value || '1') || 1;
+      if (gE('proLogoAnimSel')) p.logoAnim = gE('proLogoAnimSel').value || 'static';
+      try { if (typeof window.__ctsSavePro === 'function') window.__ctsSavePro(); } catch {}
+      window.__ctsSyncLogoPro();
+    };
+    ['proLogoFontSel','proLogoColorInp','proLogoTxtSzRng','proLogoAnimSel'].forEach(id => {
+      const el = gE(id); if (!el || el.dataset.ctsLogoBound) return;
+      el.dataset.ctsLogoBound = '1';
+      el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', saveL);
+    });
+    document.querySelectorAll('[data-logocol]').forEach(b => {
+      if (b.dataset.ctsLogoBound) return;
+      b.dataset.ctsLogoBound = '1';
+      b.onclick = () => { if (gE('proLogoColorInp')) gE('proLogoColorInp').value = b.getAttribute('data-logocol'); saveL(); };
+    });
+    const wmIn = gE('wmInput'), lsR = gE('logoSizeRange');
+    if (wmIn && !wmIn.dataset.ctsLogoBound) { wmIn.dataset.ctsLogoBound = '1'; wmIn.addEventListener('input', () => window.__ctsSyncLogoPro()); }
+    if (lsR && !lsR.dataset.ctsLogoBound) { lsR.dataset.ctsLogoBound = '1'; lsR.addEventListener('input', () => window.__ctsSyncLogoPro()); }
+  }
+
   function hookProSync() {
+    bindLogoProUI();
     if (typeof window.__ctsApplyPro === 'function' && !window.__ctsApplyPro.__v77Wrapped) {
       const orig = window.__ctsApplyPro;
       window.__ctsApplyPro = function() {
         const r = orig.apply(this, arguments);
         try { window.__ctsSyncOwner(); } catch {}
+        try { window.__ctsSyncLogoPro(); } catch {}
         return r;
       };
       window.__ctsApplyPro.__v77Wrapped = true;
     }
     window.__ctsSyncOwner();
+    window.__ctsSyncLogoPro();
   }
 
   window.addEventListener('resize', () => setTimeout(() => { try { window.__ctsSyncOwner(); } catch {} }, 80));
